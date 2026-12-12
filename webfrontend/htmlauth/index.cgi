@@ -479,7 +479,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.2.2';
+const UI_BUILD = '0.2.3';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -735,6 +735,8 @@ function applySourceVisibility() {
 }
 function sourceText(s, unit) {
   if (!s || !s.topic) return {cls: '', txt: ''};
+  if (s.topic.indexOf('/') < 0 && s.topic.indexOf('_') >= 0 && (s.age_s === undefined || s.age_s === null))
+    return {cls: 'err', txt: 'Das sieht nach dem Loxone-Namen aus dem MQTT Gateway aus (_ statt /). Hier wird das echte MQTT-Topic gebraucht: „Suchen“ klicken, der Name dient dann als Filter.'};
   if (s.age_s === undefined || s.age_s === null) return {cls: 'err', txt: 'Noch kein Wert empfangen (gespeichertes Topic: ' + s.topic + ')'};
   const age = s.age_s < 120 ? s.age_s + ' s' : Math.round(s.age_s / 60) + ' min';
   if (s.error) return {cls: 'err', txt: 'Fehler: ' + s.error + ' – Rohwert „' + s.raw + '“'};
@@ -750,6 +752,10 @@ function updateSourceValues(l) {
 
 async function browseTopics(key) {
   browseTarget = key;
+  // Was im Topic-Feld steht, wird Filter - auch in der Schreibweise des
+  // MQTT Gateways mit _ statt / (z. B. smartmeter-ng_EVU_Total_Power_raw_value).
+  const cur = byId('src-' + key + '-topic');
+  if (cur && cur.value) byId('browse-filter').value = cur.value;
   byId('browse-backdrop').classList.add('show');
   byId('browse-hint').textContent = 'Lese 5 Sekunden alle Topics mit ...';
   byId('browse-list').innerHTML = '';
@@ -760,8 +766,9 @@ async function browseTopics(key) {
   renderBrowse();
 }
 function renderBrowse() {
-  const q = byId('browse-filter').value.toLowerCase();
-  const list = BROWSE.filter(t => !q || t.topic.toLowerCase().includes(q) || String(t.payload).toLowerCase().includes(q)).slice(0, 400);
+  const norm = x => String(x).toLowerCase().replace(/[\/ %]/g, '_');
+  const q = norm(byId('browse-filter').value);
+  const list = BROWSE.filter(t => !q || norm(t.topic).includes(q) || norm(t.payload).includes(q)).slice(0, 400);
   byId('browse-list').innerHTML = list.map(t => '<div class="modal-item" data-topic="' + esc(t.topic) + '"><span class="name">' + esc(t.topic) +
     '</span><span class="meta" title="' + esc(t.payload) + '">' + esc(t.payload) + '</span></div>').join('');
   byId('browse-list').querySelectorAll('.modal-item').forEach(it => it.onclick = () => chooseTopic(it.dataset.topic));
