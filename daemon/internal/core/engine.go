@@ -220,6 +220,11 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 		var problem string
 		switch name {
 		case "mode":
+			// Der Loxone-Wallbox-Baustein meldet den manuellen Modus
+			// am Ausgang "Modus" als 99, nicht als 4.
+			if v == 99 {
+				v = config.ModeManual
+			}
 			if config.ValidMode(v) {
 				s.Mode = v
 			} else {

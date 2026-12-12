@@ -79,6 +79,10 @@ func TestEngineFlow(t *testing.T) {
 	}
 
 	// Modus und Schwelle setzen, ungueltige Werte verwerfen.
+	e.setHandler("mode")(nil, fakeMsg{"easeelox/set/mode", "99"})
+	if e.settings.Mode != 4 {
+		t.Fatalf("99 (Loxone manuell) sollte Modus 4 sein, ist %d", e.settings.Mode)
+	}
 	e.setHandler("mode")(nil, fakeMsg{"easeelox/set/mode", "3"})
 	e.setHandler("mode")(nil, fakeMsg{"easeelox/set/mode", "7"})
 	e.setHandler("battery_soc_threshold")(nil, fakeMsg{"x", "100"})
@@ -115,7 +119,7 @@ func TestEngineFlow(t *testing.T) {
 	}
 
 	log, _ := os.ReadFile(p.Decisions)
-	if !strings.Contains(string(log), "Modus PV-Überschuss → Max. Ladeleistung") {
+	if !strings.Contains(string(log), "Modus Manuell → Max. Ladeleistung") {
 		t.Errorf("Protokoll: %s", log)
 	}
 }
