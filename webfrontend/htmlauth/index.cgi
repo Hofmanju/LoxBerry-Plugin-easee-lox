@@ -185,6 +185,7 @@ print <<'HTML';
 .el-app .notice.warn { border-color: var(--warn); }
 .el-app .inline { display: flex; gap: 8px; align-items: center; }
 .el-app .inline input { flex: 1; }
+.el-app .range-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--txt2, #888); margin-top: 2px; }
 .el-app .modal { width: 720px; }
 .el-app #loxone-state-tbody td:nth-child(2), .el-app #loxone-cmd-tbody td:nth-child(2) { width: 42%; }
 .el-app .modal input[type=text] { background: #2a2a30; color: #f2f2f2; border: 1px solid #3a3a40; }
@@ -242,19 +243,20 @@ print <<'HTML';
 
     <div class="card">
       <div class="card-title">Vorgaben (wie aus Loxone)</div>
-      <div class="hint" style="margin-bottom:14px">Diese Werte setzt später Loxone über <span class="mono">easeelox/set/...</span>. Änderungen hier gelten sofort, ohne Speichern.</div>
+      <div class="hint" style="margin-bottom:14px">Diese Werte setzt später Loxone über <span class="mono">easeelox/set/...</span>. Auswahl ändern genügt: der Wert gilt sofort, ohne Speichern.</div>
       <div class="row">
         <div class="field"><label>Mindeststrom für „Min. Ladeleistung“ (A)</label>
-          <div class="inline"><input type="number" id="set-min_current" data-role="none" min="6" max="32"><button class="btn btn-secondary btn-sm" onclick="sendSet('min_current')">Setzen</button></div></div>
+          <select id="set-min_current" class="amp-select" data-role="none" onchange="sendSet('min_current')"></select></div>
         <div class="field"><label>Strom für „Manuell“ (A)</label>
-          <div class="inline"><input type="number" id="set-manual_current" data-role="none" min="6" max="32"><button class="btn btn-secondary btn-sm" onclick="sendSet('manual_current')">Setzen</button></div></div>
+          <select id="set-manual_current" class="amp-select" data-role="none" onchange="sendSet('manual_current')"></select></div>
         <div class="field"><label>Phasen</label>
           <select id="set-phases" data-role="none" onchange="sendSet('phases')"><option value="0">automatisch</option><option value="1">fest 1-phasig</option><option value="3">fest 3-phasig</option></select></div>
       </div>
       <div class="checkfield"><div class="toggle" id="set-battery_priority" onclick="toggleBatteryPriority()"></div><label onclick="toggleBatteryPriority()">Batterievorrang (BYD lädt zuerst bis zur Schwelle)</label></div>
       <div class="field"><label>SoC-Schwelle Batterie: <strong id="set-threshold-label">90 %</strong></label>
         <input type="range" id="set-battery_soc_threshold" min="80" max="100" step="1" data-role="none"
-          oninput="document.getElementById('set-threshold-label').textContent=this.value+' %'" onchange="sendSet('battery_soc_threshold')"></div>
+          oninput="document.getElementById('set-threshold-label').textContent=this.value+' %'" onchange="sendSet('battery_soc_threshold')">
+        <div class="range-scale"><span>80 %</span><span>90 %</span><span>100 %</span></div></div>
     </div>
   </section>
 
@@ -482,7 +484,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.2.6';
+const UI_BUILD = '0.2.7';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -813,6 +815,10 @@ function closeBrowse() { byId('browse-backdrop').classList.remove('show'); }
 // ── Übersicht / Live ──────────────────────────────────────────────────
 function renderModeButtons() {
   byId('mode-buttons').innerHTML = MODES.map(m => '<button class="mode-btn" data-mode="' + m.n + '" onclick="setMode(' + m.n + ')"><span class="n">' + m.n + ' · ' + m.desc + '</span>' + m.name + '</button>').join('');
+  document.querySelectorAll('.amp-select').forEach(sel => {
+    let h = ''; for (let a = 6; a <= 32; a++) h += '<option value="' + a + '">' + a + ' A</option>';
+    sel.innerHTML = h;
+  });
   byId('default_mode').innerHTML = MODES.map(m => '<option value="' + m.n + '">' + m.n + ' ' + m.name + '</option>').join('');
 }
 async function setMode(n) {
