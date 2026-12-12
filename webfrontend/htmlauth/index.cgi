@@ -486,7 +486,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.2.8';
+const UI_BUILD = '0.2.9';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -502,13 +502,13 @@ const MODES = [
 ];
 
 const SOURCES = [
-  {key: 'grid_power', title: 'Netzleistung', unit: 'W', need: 'grid',
+  {key: 'grid_power', lox: 'in/grid_w', title: 'Netzleistung', unit: 'W', need: 'grid',
    help: 'Nach Umrechnung muss gelten: Bezug positiv, Einspeisung negativ. Liefert dein Zähler es andersherum, „Vorzeichen umdrehen“ einschalten. kW-Werte mit Faktor 1000 umrechnen.'},
-  {key: 'battery_soc', title: 'Batterie-SoC (BYD)', unit: '%',
+  {key: 'battery_soc', lox: 'in/battery_soc', title: 'Batterie-SoC (BYD)', unit: '%',
    help: 'Ladezustand der Hausbatterie in % (0–100). Viele Systeme senden ihn nur bei Änderung, deshalb gilt er bis zu 30 Minuten. Ohne diesen Wert gilt der Batterievorrang immer als aktiv.'},
-  {key: 'battery_power', title: 'Batterieleistung (BYD)', unit: 'W',
+  {key: 'battery_power', lox: 'in/battery_w', title: 'Batterieleistung (BYD)', unit: 'W',
    help: 'Nach Umrechnung muss gelten: Laden positiv, Entladen negativ.'},
-  {key: 'car_soc', title: 'Auto-SoC aus eigenem Topic', unit: '%', need: 'car_topic',
+  {key: 'car_soc', lox: '', title: 'Auto-SoC aus eigenem Topic', unit: '%', need: 'car_topic',
    help: 'Ladezustand des Autos in % (0–100). Gilt bis zu 30 Minuten nach dem letzten Wert.'},
 ];
 
@@ -619,6 +619,7 @@ function fillConfig(c) {
   const p = prefix();
   byId('mode-topic').textContent = p + 'set/mode';
   byId('car-soc-topic').textContent = p + 'in/car_soc';
+  document.querySelectorAll('.lox-in').forEach(el => { el.textContent = p + el.dataset.lox; });
   byId('lox-sub').textContent = p + 'state/#';
   byId('lox-sub2').textContent = p + 'bridge/#';
   updateDirty();
@@ -723,7 +724,7 @@ function renderSourceCards() {
       <div class="card-title">${s.title}</div>
       <div class="row">
         <div class="field" style="flex:3"><label>MQTT-Topic</label>
-          <div class="inline"><input type="text" id="src-${s.key}-topic" data-path="sources.${s.key}.topic" data-role="none" placeholder="leer = nicht verwendet">
+          <div class="inline"><input type="text" id="src-${s.key}-topic" data-path="sources.${s.key}.topic" data-role="none" placeholder="${s.lox ? 'leer = Wert kommt von Loxone' : 'leer = nicht verwendet'}">
           <button data-role="none" class="btn btn-secondary btn-sm" onclick="browseTopics('${s.key}')">Suchen</button></div></div>
         <div class="field"><label>JSON-Feld (optional)</label><input type="text" id="src-${s.key}-key" data-path="sources.${s.key}.json_key" data-role="none" placeholder="z. B. value"><div class="hint">Nur wenn das Topic JSON enthält. „Suchen“ trägt es selbst ein.</div></div>
         <div class="field"><label>Faktor</label><input type="number" step="any" data-path="sources.${s.key}.factor" data-role="none"><div class="hint">1 = Wert passt schon. 1000 = Quelle liefert kW.</div></div>
@@ -731,6 +732,7 @@ function renderSourceCards() {
       <div class="checkfield" style="${s.unit === '%' ? 'display:none' : ''}"><div class="toggle" id="src-${s.key}-invert" data-path="sources.${s.key}.invert" onclick="toggleCfg('src-${s.key}-invert')"></div>
         <label onclick="toggleCfg('src-${s.key}-invert')">Vorzeichen umdrehen</label></div>
       <div class="hint">${s.help}</div>
+      ${s.lox ? `<div class="hint">Topic leer lassen, wenn Loxone den Wert schickt: dann gilt <span class="mono lox-in" data-lox="${s.lox}">easeelox/${s.lox}</span> (Wert direkt, ohne JSON).</div>` : ''}
       <div class="src-val" id="val-${s.key}"></div>
     </div>`).join('');
 }
@@ -933,7 +935,7 @@ const SET_TOPICS = [
   ['set/mode', 'Lademodus', 'analog', '1–4'], ['set/min_current', 'Mindeststrom', 'analog', '6–32 A'],
   ['set/manual_current', 'Strom Manuell', 'analog', '6–32 A'], ['set/battery_priority', 'Batterievorrang', 'bool', '0/1'],
   ['set/battery_soc_threshold', 'SoC-Schwelle', 'analog', '80–100 %'], ['set/phases', 'Phasen', 'analog', '0 auto, 1, 3'],
-  ['in/car_soc', 'Auto-SoC', 'analog', '0–100 %'], ['in/surplus_w', 'Überschuss (nur wenn Loxone rechnet)', 'analog', 'W'],
+  ['in/grid_w', 'Netzleistung (wenn kein Topic eingetragen)', 'analog', 'W, Bezug +'], ['in/battery_soc', 'Batterie-SoC (wenn kein Topic)', 'analog', '0–100 %'], ['in/battery_w', 'Batterieleistung (wenn kein Topic)', 'analog', 'W, Laden +'], ['in/car_soc', 'Auto-SoC', 'analog', '0–100 %'], ['in/surplus_w', 'Überschuss (nur wenn Loxone rechnet)', 'analog', 'W'],
 ];
 function roCell(v, title) {
   return '<td><input type="text" class="mono" readonly data-role="none" value="' + esc(v) + '"' + (title ? ' title="' + esc(title) + '"' : '') + ' onclick="this.select()"></td>';

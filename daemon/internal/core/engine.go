@@ -160,15 +160,12 @@ func (e *Engine) subscribe(c mqtt.Client) {
 	s := e.cfg.Sources
 	if s.SurplusMode == "loxone" {
 		sub(e.topic("in/surplus_w"), e.sourceHandler(&e.loxSurplus, config.Source{Factor: 1}))
-	} else if s.GridPower.Enabled() {
-		sub(s.GridPower.Topic, e.sourceHandler(&e.grid, s.GridPower))
+	} else {
+		e.subSource(sub, s.GridPower, "in/grid_w", &e.grid)
 	}
-	if s.BatterySoC.Enabled() {
-		sub(s.BatterySoC.Topic, e.sourceHandler(&e.batSoC, s.BatterySoC))
-	}
-	if s.BatteryPower.Enabled() {
-		sub(s.BatteryPower.Topic, e.sourceHandler(&e.batPower, s.BatteryPower))
-	}
+	// Leeres Topic: der Wert kommt von Loxone ueber <prefix>in/...
+	e.subSource(sub, s.BatterySoC, "in/battery_soc", &e.batSoC)
+	e.subSource(sub, s.BatteryPower, "in/battery_w", &e.batPower)
 	switch s.CarSoCMode {
 	case "loxone":
 		sub(e.topic("in/car_soc"), e.sourceHandler(&e.carSoC, config.Source{Factor: 1}))
@@ -177,6 +174,24 @@ func (e *Engine) subscribe(c mqtt.Client) {
 			sub(s.CarSoC.Topic, e.sourceHandler(&e.carSoC, s.CarSoC))
 		}
 	}
+}
+
+// subSource abonniert das eingestellte Topic oder, wenn keins eingetragen
+// ist, den Loxone-Eingang <prefix><loxIn> (Wert direkt, Faktor 1).
+func (e *Engine) subSource(sub func(string, mqtt.MessageHandler), src config.Source, loxIn string, dst *sample) {
+	if src.Enabled() {
+		sub(src.Topic, e.sourceHandler(dst, src))
+		return
+	}
+	sub(e.topic(loxIn), e.sourceHandler(dst, config.Source{Factor: 1}))
+}
+
+// sourceTopic liefert das tatsaechlich genutzte Topic einer Quelle.
+func (e *Engine) sourceTopic(src config.Source, loxIn string) string {
+	if src.Enabled() {
+		return src.Topic
+	}
+	return e.topic(loxIn)
 }
 
 func (e *Engine) sourceHandler(dst *sample, src config.Source) mqtt.MessageHandler {
@@ -760,9 +775,9 @@ func (e *Engine) writeLive(now time.Time) {
 			BatteryW: math.Round(e.batteryShare), BatteryFirst: e.batteryFirst,
 		},
 		Sources: map[string]liveSource{
-			"grid_power":    src(s.GridPower.Topic, e.grid),
-			"battery_soc":   srcAge(s.BatterySoC.Topic, e.batSoC, socStale(stale)),
-			"battery_power": src(s.BatteryPower.Topic, e.batPower),
+			"grid_power":    src(e.sourceTopic(s.GridPower, "in/grid_w"), e.grid),
+			"battery_soc":   srcAge(e.sourceTopic(s.BatterySoC, "in/battery_soc"), e.batSoC, socStale(stale)),
+			"battery_power": src(e.sourceTopic(s.BatteryPower, "in/battery_w"), e.batPower),
 			"car_soc":       srcAge(carTopic, e.carSoC, socStale(stale)),
 			"surplus":       src(e.topic("in/surplus_w"), e.loxSurplus),
 		},

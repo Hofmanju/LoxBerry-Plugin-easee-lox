@@ -77,6 +77,9 @@ Von Loxone an das Plugin (retained empfohlen, die Loxone-Import-Seite nutzt `ret
 | `set/battery_priority` | 0/1 |
 | `set/battery_soc_threshold` | 80–100 |
 | `set/phases` | 0 = automatisch, 1, 3 |
+| `in/grid_w` | Netzleistung in W (Bezug positiv), wenn auf der Quellen-Seite kein Topic eingetragen ist |
+| `in/battery_soc` | BYD-SoC in %, wenn kein Topic eingetragen ist |
+| `in/battery_w` | BYD-Leistung in W (Laden positiv), wenn kein Topic eingetragen ist |
 | `in/car_soc` | Auto-SoC in %, wenn er aus Loxone kommt |
 | `in/surplus_w` | fertiger Überschuss, nur wenn Loxone ihn rechnet |
 
