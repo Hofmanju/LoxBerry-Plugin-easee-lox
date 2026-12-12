@@ -1,0 +1,269 @@
+// Package config liest config.json, die einzige Konfigurationsdatei des
+// Dienstes. Die Weboberflaeche (api.cgi) schreibt sie, der Dienst liest sie
+// beim Start. Aufbau und Passwort-Verschluesselung stammen aus EaseeMQTT
+// v0.1.12 (MIT), die Abschnitte sources/charging/control sind neu.
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+)
+
+type EaseeConfig struct {
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+	ChargerID   string `json:"charger_id"`
+	ChargerName string `json:"charger_name"`
+}
+
+// MQTTConfig enthaelt immer die tatsaechlich zu verwendenden Broker-Werte.
+// Ob sie vom lokalen LoxBerry-Broker stammen, entscheidet api.cgi beim
+// Speichern; der Dienst selbst kennt general.json nicht.
+type MQTTConfig struct {
+	UseLocalBroker bool   `json:"use_local_broker"` // nur fuer die Oberflaeche
+	Host           string `json:"host"`
+	Port           int    `json:"port"`
+	Username       string `json:"username"`
+	Password       string `json:"password"`
+	TopicPrefix    string `json:"topic_prefix"`
+	ClientID       string `json:"client_id"`
+	// PublishRaw: alle Easee-Rohwerte zusaetzlich unter <prefix>raw/<name>.
+	PublishRaw bool `json:"publish_raw"`
+}
+
+// Source beschreibt einen Eingangswert, der von einem MQTT-Topic gelesen
+// wird. JSONKey ist optional: leer = Payload ist direkt die Zahl, sonst ein
+// Pfad mit Punkten in ein JSON-Objekt (z.B. "ENERGY.Power"). Invert dreht
+// das Vorzeichen, Factor rechnet Einheiten um (z.B. 1000 fuer kW -> W).
+type Source struct {
+	Topic   string  `json:"topic"`
+	JSONKey string  `json:"json_key"`
+	Invert  bool    `json:"invert"`
+	Factor  float64 `json:"factor"`
+}
+
+func (s Source) Enabled() bool { return strings.TrimSpace(s.Topic) != "" }
+
+// SourcesConfig: Netzleistung (Bezug positiv, Einspeisung negativ - nach
+// Invert/Factor), BYD-SoC in %, BYD-Leistung (Laden positiv, Entladen
+// negativ - nach Invert/Factor), Auto-SoC in %.
+type SourcesConfig struct {
+	// SurplusMode: "grid" = Ueberschuss aus Netzleistung berechnen,
+	// "loxone" = Loxone schickt den fertigen Ueberschuss auf
+	// <prefix>in/surplus_w.
+	SurplusMode  string `json:"surplus_mode"`
+	GridPower    Source `json:"grid_power"`
+	BatterySoC   Source `json:"battery_soc"`
+	BatteryPower Source `json:"battery_power"`
+	// CarSoCMode: "none", "loxone" (<prefix>in/car_soc) oder "topic".
+	CarSoCMode string `json:"car_soc_mode"`
+	CarSoC     Source `json:"car_soc"`
+	// StaleAfterS: ein Eingang ohne neuen Wert gilt danach als ausgefallen.
+	StaleAfterS int `json:"stale_after_s"`
+}
+
+// ChargingConfig: Grenzen des Autos/der Installation und Startwerte fuer
+// die Einstellungen, die Loxone spaeter per MQTT aendern kann.
+type ChargingConfig struct {
+	Voltage      int `json:"voltage"`
+	MinCurrent   int `json:"min_current"`    // A, Untergrenze fuer jede Ladung
+	MaxCurrent1P int `json:"max_current_1p"` // A, Auto 1-phasig
+	MaxCurrent3P int `json:"max_current_3p"` // A, Auto/Box 3-phasig
+	ReserveW     int `json:"reserve_w"`
+
+	// Startwerte (Loxone kann sie per easeelox/set/... aendern, der zuletzt
+	// gesetzte Wert steht dann in state.json).
+	DefaultMode          int  `json:"default_mode"`
+	DefaultMinCurrent    int  `json:"default_min_current"`
+	DefaultManualCurrent int  `json:"default_manual_current"`
+	BatteryPriority      bool `json:"battery_priority"`
+	BatterySoCThreshold  int  `json:"battery_soc_threshold"`
+	BatteryHysteresis    int  `json:"battery_hysteresis"`
+	Phases               int  `json:"phases"` // 0 = automatisch, 1, 3
+}
+
+// ControlConfig: Zeiten und Schwellen des Reglers. In diesem Stand rechnet
+// der Dienst nur und steuert noch nichts (Enabled bleibt false).
+type ControlConfig struct {
+	Enabled           bool `json:"enabled"`
+	LoopS             int  `json:"loop_s"`
+	AverageS          int  `json:"average_s"`
+	SendIntervalS     int  `json:"send_interval_s"`
+	StartDelayS       int  `json:"start_delay_s"`
+	StopDelayS        int  `json:"stop_delay_s"`
+	RestartLockS      int  `json:"restart_lock_s"`
+	To3PhaseW         int  `json:"to_3phase_w"`
+	To3PhaseDelayS    int  `json:"to_3phase_delay_s"`
+	To1PhaseW         int  `json:"to_1phase_w"`
+	To1PhaseDelayS    int  `json:"to_1phase_delay_s"`
+	PhaseSwitchLockS  int  `json:"phase_switch_lock_s"`
+	PhaseSwitchMaxDay int  `json:"phase_switch_max_day"`
+	PhaseSwitchPauseS int  `json:"phase_switch_pause_s"`
+	// PhaseSwitchMethod: "circuit" (dynamische Stromkreis-Grenzen) oder
+	// "phase_mode" (Rueckfallweg). Wird in Schritt 3 festgelegt.
+	PhaseSwitchMethod string `json:"phase_switch_method"`
+}
+
+type Config struct {
+	Easee    EaseeConfig    `json:"easee"`
+	MQTT     MQTTConfig     `json:"mqtt"`
+	Sources  SourcesConfig  `json:"sources"`
+	Charging ChargingConfig `json:"charging"`
+	Control  ControlConfig  `json:"control"`
+}
+
+// Defaults liefert eine vollstaendig mit Startwerten belegte Konfiguration.
+func Defaults() Config {
+	return Config{
+		MQTT: MQTTConfig{UseLocalBroker: true, Port: 1883, TopicPrefix: "easeelox/", ClientID: "easeelox"},
+		Sources: SourcesConfig{
+			SurplusMode: "grid",
+			GridPower:   Source{Factor: 1}, BatterySoC: Source{Factor: 1},
+			BatteryPower: Source{Factor: 1}, CarSoC: Source{Factor: 1},
+			CarSoCMode: "loxone", StaleAfterS: 60,
+		},
+		Charging: ChargingConfig{
+			Voltage: 230, MinCurrent: 6, MaxCurrent1P: 16, MaxCurrent3P: 16, ReserveW: 200,
+			DefaultMode: ModePV, DefaultMinCurrent: 6, DefaultManualCurrent: 10,
+			BatteryPriority: true, BatterySoCThreshold: 90, BatteryHysteresis: 3, Phases: 0,
+		},
+		Control: ControlConfig{
+			LoopS: 10, AverageS: 60, SendIntervalS: 30,
+			StartDelayS: 180, StopDelayS: 300, RestartLockS: 300,
+			To3PhaseW: 4400, To3PhaseDelayS: 600, To1PhaseW: 4000, To1PhaseDelayS: 300,
+			PhaseSwitchLockS: 900, PhaseSwitchMaxDay: 6, PhaseSwitchPauseS: 60,
+			PhaseSwitchMethod: "circuit",
+		},
+	}
+}
+
+// Lademodi - wie in der bisherigen Loxone-App.
+const (
+	ModePV     = 1 // PV-Ueberschuss
+	ModeMin    = 2 // Min. Ladeleistung
+	ModeMax    = 3 // Max. Ladeleistung
+	ModeManual = 4 // Manuell
+)
+
+var ModeNames = map[int]string{
+	ModePV:     "PV-Überschuss",
+	ModeMin:    "Min. Ladeleistung",
+	ModeMax:    "Max. Ladeleistung",
+	ModeManual: "Manuell",
+}
+
+func ValidMode(m int) bool { _, ok := ModeNames[m]; return ok }
+
+// Load liest config.json. Fehlende Felder behalten die Startwerte aus
+// Defaults(), weil json.Unmarshal in eine vorbelegte Struktur schreibt.
+func Load(path string) (*Config, error) {
+	c := Defaults()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("config.json konnte nicht gelesen werden (%s): %w", path, err)
+	}
+	if err := json.Unmarshal(data, &c); err != nil {
+		return nil, fmt.Errorf("config.json ist kein gueltiges JSON (%s): %w", path, err)
+	}
+	// Passwoerter liegen verschluesselt vor (crypto.go). Ein Wert, der kein
+	// gueltiges Chiffrat ist, wird als Klartext behandelt.
+	if plain, ok := Decrypt(path, c.Easee.Password); ok {
+		c.Easee.Password = plain
+	}
+	if plain, ok := Decrypt(path, c.MQTT.Password); ok {
+		c.MQTT.Password = plain
+	}
+	c.normalize()
+	return &c, nil
+}
+
+func (c *Config) normalize() {
+	d := Defaults()
+	if c.MQTT.Port == 0 {
+		c.MQTT.Port = d.MQTT.Port
+	}
+	if c.MQTT.TopicPrefix == "" {
+		c.MQTT.TopicPrefix = d.MQTT.TopicPrefix
+	}
+	if !strings.HasSuffix(c.MQTT.TopicPrefix, "/") {
+		c.MQTT.TopicPrefix += "/"
+	}
+	if c.MQTT.ClientID == "" {
+		c.MQTT.ClientID = d.MQTT.ClientID
+	}
+	for _, s := range []*Source{&c.Sources.GridPower, &c.Sources.BatterySoC, &c.Sources.BatteryPower, &c.Sources.CarSoC} {
+		if s.Factor == 0 {
+			s.Factor = 1
+		}
+	}
+	if c.Sources.SurplusMode != "loxone" {
+		c.Sources.SurplusMode = "grid"
+	}
+	switch c.Sources.CarSoCMode {
+	case "none", "loxone", "topic":
+	default:
+		c.Sources.CarSoCMode = "loxone"
+	}
+	if c.Sources.StaleAfterS <= 0 {
+		c.Sources.StaleAfterS = d.Sources.StaleAfterS
+	}
+	ch := &c.Charging
+	if ch.Voltage <= 0 {
+		ch.Voltage = d.Charging.Voltage
+	}
+	ch.MinCurrent = clamp(ch.MinCurrent, 6, 32, 6)
+	ch.MaxCurrent1P = clamp(ch.MaxCurrent1P, ch.MinCurrent, 32, 16)
+	ch.MaxCurrent3P = clamp(ch.MaxCurrent3P, ch.MinCurrent, 32, 16)
+	if !ValidMode(ch.DefaultMode) {
+		ch.DefaultMode = ModePV
+	}
+	ch.DefaultMinCurrent = clamp(ch.DefaultMinCurrent, ch.MinCurrent, ch.MaxCurrent3P, ch.MinCurrent)
+	ch.DefaultManualCurrent = clamp(ch.DefaultManualCurrent, ch.MinCurrent, ch.MaxCurrent3P, 10)
+	ch.BatterySoCThreshold = clamp(ch.BatterySoCThreshold, 80, 100, 90)
+	if ch.BatteryHysteresis < 0 || ch.BatteryHysteresis > 20 {
+		ch.BatteryHysteresis = d.Charging.BatteryHysteresis
+	}
+	if ch.Phases != 1 && ch.Phases != 3 {
+		ch.Phases = 0
+	}
+	if c.Control.LoopS <= 0 {
+		c.Control.LoopS = d.Control.LoopS
+	}
+	if c.Control.AverageS < c.Control.LoopS {
+		c.Control.AverageS = c.Control.LoopS
+	}
+	if c.Control.PhaseSwitchMethod != "phase_mode" {
+		c.Control.PhaseSwitchMethod = "circuit"
+	}
+}
+
+// clamp begrenzt v auf [lo, hi]; 0 (= nicht gesetzt) wird zu def.
+func clamp(v, lo, hi, def int) int {
+	if v == 0 {
+		v = def
+	}
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// Missing nennt, was fuer den Betrieb noch fehlt. Leer = startklar.
+func (c *Config) Missing() []string {
+	var m []string
+	if c.Easee.Username == "" || c.Easee.Password == "" {
+		m = append(m, "Easee-Zugangsdaten")
+	}
+	if c.Easee.ChargerID == "" {
+		m = append(m, "Wallbox (Charger-ID)")
+	}
+	if c.MQTT.Host == "" {
+		m = append(m, "MQTT-Broker")
+	}
+	return m
+}

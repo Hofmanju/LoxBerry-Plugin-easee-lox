@@ -1,0 +1,781 @@
+// Package core ist der Kern von Easee-Lox: er sammelt die Werte der Wallbox
+// (SignalR-Push) und der Quellen (MQTT), rechnet den Ueberschuss, nimmt die
+// Einstellungen von Loxone entgegen und publiziert alles unter
+// <prefix>state/... In diesem Stand steuert er die Wallbox noch nicht.
+package core
+
+import (
+	"fmt"
+	"log"
+	"math"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	mqtt "github.com/eclipse/paho.mqtt.golang"
+
+	"easeelox/internal/config"
+	"easeelox/internal/easee"
+)
+
+// Paths: wo der Dienst seine Laufzeitdateien ablegt.
+type Paths struct {
+	State     string // state.json (Einstellungen von Loxone, ueberlebt Neustart)
+	Live      string // live.json (Momentaufnahme fuer die Weboberflaeche)
+	Decisions string // decisions.log (Protokoll fuer die Weboberflaeche)
+}
+
+type sample struct {
+	v   float64
+	t   time.Time
+	raw string
+	err string
+}
+
+func (s sample) fresh(now time.Time, maxAge time.Duration) bool {
+	return !s.t.IsZero() && s.err == "" && now.Sub(s.t) <= maxAge
+}
+
+type rawObs struct {
+	Name  string    `json:"name"`
+	Value string    `json:"value"`
+	Time  time.Time `json:"time"`
+}
+
+type Engine struct {
+	cfg   *config.Config
+	paths Paths
+
+	mu       sync.Mutex
+	settings Settings
+
+	// Wallbox
+	obs          map[int]rawObs
+	easeeState   string // Login/Verbindung als Text fuer die Oberflaeche
+	signalr      string // connected/disconnected
+	lastObsTime  time.Time
+	opMode       int
+	opModeKnown  bool
+	powerW       float64
+	sessionKWh   float64
+	totalKWh     float64
+	dynCurrent   float64
+	maxCurrent   float64
+	outputPhase  int
+	phaseCurrent [3]float64 // T3, T4, T5 = L1..L3
+
+	// Quellen
+	grid, batSoC, batPower, carSoC, loxSurplus sample
+	batteryFirst                               bool
+	avg                                        *avgWindow
+	surplusNow, surplusAvg, batteryShare       float64
+	surplusValid                               bool
+	surplusReason                              string
+
+	// PV-Anteil der aktuellen Ladung (Naeherung aus Netz-/Batterieleistung)
+	sessPVWh, sessTotalWh float64
+	lastTick              time.Time
+
+	client    mqtt.Client
+	mqttState string
+	published map[string]string
+	done      chan struct{}
+	closeOnce sync.Once
+}
+
+func New(cfg *config.Config, paths Paths) *Engine {
+	e := &Engine{
+		cfg:          cfg,
+		paths:        paths,
+		settings:     loadSettings(paths.State, cfg),
+		obs:          map[int]rawObs{},
+		easeeState:   "nicht gestartet",
+		signalr:      "disconnected",
+		batteryFirst: true,
+		avg:          newAvgWindow(cfg.Control.AverageS / cfg.Control.LoopS),
+		mqttState:    "nicht verbunden",
+		published:    map[string]string{},
+		done:         make(chan struct{}),
+	}
+	return e
+}
+
+func (e *Engine) topic(s string) string { return e.cfg.MQTT.TopicPrefix + s }
+
+// ── MQTT ────────────────────────────────────────────────────────────────
+
+// Connect baut die MQTT-Verbindung auf (Last Will auf bridge/status) und
+// abonniert Einstellungen und Quellen. Kehrt sofort zurueck, paho versucht
+// es im Hintergrund weiter, falls der Broker noch nicht erreichbar ist.
+func (e *Engine) Connect() {
+	statusTopic := e.topic("bridge/status")
+	opts := mqtt.NewClientOptions()
+	opts.AddBroker(fmt.Sprintf("tcp://%s:%d", e.cfg.MQTT.Host, e.cfg.MQTT.Port))
+	opts.SetClientID(e.cfg.MQTT.ClientID)
+	if e.cfg.MQTT.Username != "" {
+		opts.SetUsername(e.cfg.MQTT.Username)
+		opts.SetPassword(e.cfg.MQTT.Password)
+	}
+	opts.SetWill(statusTopic, "offline", 1, true)
+	opts.SetAutoReconnect(true)
+	opts.SetConnectRetry(true)
+	opts.SetConnectRetryInterval(5 * time.Second)
+	opts.SetOnConnectHandler(func(c mqtt.Client) {
+		log.Printf("mqtt: verbunden (%s:%d)", e.cfg.MQTT.Host, e.cfg.MQTT.Port)
+		e.mu.Lock()
+		e.mqttState = "verbunden"
+		e.published = map[string]string{} // nach Reconnect alles neu senden
+		e.mu.Unlock()
+		c.Publish(statusTopic, 1, true, "online")
+		e.subscribe(c)
+		e.publishAll()
+		e.publishHeartbeat()
+	})
+	opts.SetConnectionLostHandler(func(c mqtt.Client, err error) {
+		log.Printf("mqtt: Verbindung verloren: %v", err)
+		e.mu.Lock()
+		e.mqttState = "getrennt: " + err.Error()
+		e.mu.Unlock()
+	})
+	e.client = mqtt.NewClient(opts)
+	e.client.Connect() // mit ConnectRetry blockiert das nicht dauerhaft
+}
+
+func (e *Engine) subscribe(c mqtt.Client) {
+	sub := func(t string, h mqtt.MessageHandler) {
+		if tok := c.Subscribe(t, 1, h); tok.WaitTimeout(5*time.Second) && tok.Error() != nil {
+			log.Printf("mqtt: Abonnieren von %s fehlgeschlagen: %v", t, tok.Error())
+		}
+	}
+	sub(e.topic("set/mode"), e.setHandler("mode"))
+	sub(e.topic("set/min_current"), e.setHandler("min_current"))
+	sub(e.topic("set/manual_current"), e.setHandler("manual_current"))
+	sub(e.topic("set/battery_priority"), e.setHandler("battery_priority"))
+	sub(e.topic("set/battery_soc_threshold"), e.setHandler("battery_soc_threshold"))
+	sub(e.topic("set/phases"), e.setHandler("phases"))
+
+	s := e.cfg.Sources
+	if s.SurplusMode == "loxone" {
+		sub(e.topic("in/surplus_w"), e.sourceHandler(&e.loxSurplus, config.Source{Factor: 1}))
+	} else if s.GridPower.Enabled() {
+		sub(s.GridPower.Topic, e.sourceHandler(&e.grid, s.GridPower))
+	}
+	if s.BatterySoC.Enabled() {
+		sub(s.BatterySoC.Topic, e.sourceHandler(&e.batSoC, s.BatterySoC))
+	}
+	if s.BatteryPower.Enabled() {
+		sub(s.BatteryPower.Topic, e.sourceHandler(&e.batPower, s.BatteryPower))
+	}
+	switch s.CarSoCMode {
+	case "loxone":
+		sub(e.topic("in/car_soc"), e.sourceHandler(&e.carSoC, config.Source{Factor: 1}))
+	case "topic":
+		if s.CarSoC.Enabled() {
+			sub(s.CarSoC.Topic, e.sourceHandler(&e.carSoC, s.CarSoC))
+		}
+	}
+}
+
+func (e *Engine) sourceHandler(dst *sample, src config.Source) mqtt.MessageHandler {
+	return func(_ mqtt.Client, msg mqtt.Message) {
+		raw := string(msg.Payload())
+		if len(raw) > 200 {
+			raw = raw[:200] + "…"
+		}
+		v, err := parseSource(src, msg.Payload())
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		dst.raw = raw
+		dst.t = time.Now()
+		if err != nil {
+			if dst.err == "" {
+				log.Printf("quelle %s: %v", msg.Topic(), err)
+			}
+			dst.err = err.Error()
+			return
+		}
+		dst.err = ""
+		dst.v = v
+	}
+}
+
+// setHandler verarbeitet <prefix>set/<name>. Gueltige Werte werden
+// uebernommen, in state.json gespeichert und protokolliert.
+func (e *Engine) setHandler(name string) mqtt.MessageHandler {
+	return func(_ mqtt.Client, msg mqtt.Message) {
+		payload := strings.TrimSpace(string(msg.Payload()))
+		f, err := parseNumber(payload)
+		if err != nil {
+			log.Printf("set/%s: %q ist keine Zahl", name, payload)
+			return
+		}
+		v := int(math.Round(f))
+		e.mu.Lock()
+		old := e.settings
+		s := e.settings
+		ch := e.cfg.Charging
+		var problem string
+		switch name {
+		case "mode":
+			if config.ValidMode(v) {
+				s.Mode = v
+			} else {
+				problem = "Modus muss 1-4 sein"
+			}
+		case "min_current":
+			if v >= ch.MinCurrent && v <= ch.MaxCurrent3P {
+				s.MinCurrent = v
+			} else {
+				problem = fmt.Sprintf("erlaubt %d-%d A", ch.MinCurrent, ch.MaxCurrent3P)
+			}
+		case "manual_current":
+			if v >= ch.MinCurrent && v <= ch.MaxCurrent3P {
+				s.ManualCurrent = v
+			} else {
+				problem = fmt.Sprintf("erlaubt %d-%d A", ch.MinCurrent, ch.MaxCurrent3P)
+			}
+		case "battery_priority":
+			s.BatteryPriority = v != 0
+		case "battery_soc_threshold":
+			if v >= 80 && v <= 100 {
+				s.BatterySoCThreshold = v
+			} else {
+				problem = "erlaubt 80-100 %"
+			}
+		case "phases":
+			if v == 0 || v == 1 || v == 3 {
+				s.Phases = v
+			} else {
+				problem = "erlaubt 0, 1 oder 3"
+			}
+		}
+		if problem != "" {
+			e.mu.Unlock()
+			log.Printf("set/%s = %q verworfen: %s", name, payload, problem)
+			return
+		}
+		e.settings = s
+		changed := s != old
+		e.mu.Unlock()
+		if !changed {
+			return
+		}
+		if err := saveSettings(e.paths.State, s); err != nil {
+			log.Printf("state.json konnte nicht gespeichert werden: %v", err)
+		}
+		e.decision(settingText(name, old, s))
+		e.publishAll()
+		e.writeLive(time.Now())
+	}
+}
+
+func settingText(name string, o, n Settings) string {
+	switch name {
+	case "mode":
+		return fmt.Sprintf("Modus %s → %s", config.ModeNames[o.Mode], config.ModeNames[n.Mode])
+	case "min_current":
+		return fmt.Sprintf("Mindeststrom %d → %d A", o.MinCurrent, n.MinCurrent)
+	case "manual_current":
+		return fmt.Sprintf("Strom Manuell %d → %d A", o.ManualCurrent, n.ManualCurrent)
+	case "battery_priority":
+		return fmt.Sprintf("Batterievorrang %s", onOff(n.BatteryPriority))
+	case "battery_soc_threshold":
+		return fmt.Sprintf("SoC-Schwelle Batterie %d → %d %%", o.BatterySoCThreshold, n.BatterySoCThreshold)
+	case "phases":
+		return fmt.Sprintf("Phasen %s → %s", phasesText(o.Phases), phasesText(n.Phases))
+	}
+	return name
+}
+
+func onOff(b bool) string {
+	if b {
+		return "an"
+	}
+	return "aus"
+}
+
+func phasesText(p int) string {
+	if p == 0 {
+		return "automatisch"
+	}
+	return fmt.Sprintf("fest %d", p)
+}
+
+// decision schreibt eine Zeile ins Entscheidungsprotokoll (Seite Protokoll)
+// und ins Dienst-Log.
+func (e *Engine) decision(text string) {
+	log.Printf("protokoll: %s", text)
+	if e.paths.Decisions == "" {
+		return
+	}
+	f, err := os.OpenFile(e.paths.Decisions, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "%s %s\n", time.Now().Format("2006-01-02 15:04:05"), text)
+}
+
+// ── Easee ───────────────────────────────────────────────────────────────
+
+// SetEaseeState meldet den Zustand von Login/Verbindung fuer die Oberflaeche.
+func (e *Engine) SetEaseeState(s string) {
+	e.mu.Lock()
+	e.easeeState = s
+	e.mu.Unlock()
+}
+
+// HandleSignalRState wird bei jedem Wechsel der SignalR-Verbindung gerufen.
+func (e *Engine) HandleSignalRState(connected bool) {
+	st := "disconnected"
+	if connected {
+		st = "connected"
+	}
+	e.mu.Lock()
+	changed := e.signalr != st
+	e.signalr = st
+	if connected {
+		e.easeeState = "verbunden"
+	}
+	e.mu.Unlock()
+	if changed {
+		log.Printf("easee: SignalR %s", st)
+		e.publish("bridge/signalr", st)
+	}
+}
+
+// HandleObservation nimmt einen SignalR-Wert der Wallbox entgegen.
+func (e *Engine) HandleObservation(o easee.Observation) {
+	if e.cfg.Easee.ChargerID != "" && o.ChargerID != "" && !strings.EqualFold(o.ChargerID, e.cfg.Easee.ChargerID) {
+		return
+	}
+	name, ok := observationNames[o.ID]
+	if !ok {
+		name = "id_" + strconv.Itoa(o.ID)
+	}
+	f, numErr := parseNumber(o.Value)
+	e.mu.Lock()
+	e.lastObsTime = o.Timestamp
+	if !sensitiveObservations[o.ID] {
+		e.obs[o.ID] = rawObs{Name: name, Value: o.Value, Time: o.Timestamp}
+	}
+	var event string
+	if numErr == nil {
+		switch o.ID {
+		case obsOpMode:
+			old, known := e.opMode, e.opModeKnown
+			e.opMode, e.opModeKnown = int(f), true
+			if known && carConnected(old) != carConnected(e.opMode) {
+				if carConnected(e.opMode) {
+					event = "Auto angesteckt"
+				} else {
+					event = "Auto abgesteckt"
+				}
+			}
+			if !carConnected(e.opMode) {
+				e.sessPVWh, e.sessTotalWh = 0, 0
+			}
+		case obsTotalPowerKW:
+			e.powerW = f * 1000
+		case obsSessionKWh:
+			if f+0.05 < e.sessionKWh { // neue Ladung
+				e.sessPVWh, e.sessTotalWh = 0, 0
+			}
+			e.sessionKWh = f
+		case obsLifetimeKWh:
+			e.totalKWh = f
+		case obsDynamicCurrent:
+			e.dynCurrent = f
+		case obsMaxCurrent:
+			e.maxCurrent = f
+		case obsOutputPhase:
+			e.outputPhase = int(f)
+		case obsCurrentT3:
+			e.phaseCurrent[0] = f
+		case obsCurrentT4:
+			e.phaseCurrent[1] = f
+		case obsCurrentT5:
+			e.phaseCurrent[2] = f
+		}
+	}
+	publishRaw := e.cfg.MQTT.PublishRaw && !sensitiveObservations[o.ID]
+	e.mu.Unlock()
+
+	if event != "" {
+		e.decision(event)
+	}
+	if publishRaw {
+		e.publish("raw/"+name, o.Value)
+	}
+	switch o.ID {
+	case obsOpMode, obsTotalPowerKW, obsSessionKWh, obsLifetimeKWh, obsDynamicCurrent, obsOutputPhase:
+		e.publishAll()
+	}
+}
+
+// ── Takt ────────────────────────────────────────────────────────────────
+
+// Run rechnet im Reglertakt den Ueberschuss, publiziert die Statuswerte und
+// schreibt live.json, bis done geschlossen wird.
+func (e *Engine) Run(stop <-chan struct{}) {
+	loop := time.NewTicker(time.Duration(e.cfg.Control.LoopS) * time.Second)
+	hb := time.NewTicker(60 * time.Second)
+	defer loop.Stop()
+	defer hb.Stop()
+	e.tick(time.Now())
+	for {
+		select {
+		case <-stop:
+			return
+		case <-e.done:
+			return
+		case now := <-loop.C:
+			e.tick(now)
+		case <-hb.C:
+			e.publishHeartbeat()
+		}
+	}
+}
+
+func (e *Engine) tick(now time.Time) {
+	e.mu.Lock()
+	stale := time.Duration(e.cfg.Sources.StaleAfterS) * time.Second
+	in := SurplusInput{
+		WallboxW: e.powerW,
+		ReserveW: float64(e.cfg.Charging.ReserveW),
+	}
+	if e.batPower.fresh(now, stale) {
+		in.BatteryW, in.BatteryValid = e.batPower.v, true
+	}
+	if e.batSoC.fresh(now, stale) {
+		in.BatterySoC, in.SoCValid = e.batSoC.v, true
+	}
+	pol := BatteryPolicy{
+		Priority:   e.settings.BatteryPriority,
+		Threshold:  float64(e.settings.BatterySoCThreshold),
+		Hysteresis: float64(e.cfg.Charging.BatteryHysteresis),
+	}
+	prevFirst := e.batteryFirst
+	e.batteryFirst = batteryFirst(pol, in.BatterySoC, in.SoCValid, e.batteryFirst)
+	firstChanged := prevFirst != e.batteryFirst
+
+	e.surplusReason = ""
+	switch {
+	case e.cfg.Sources.SurplusMode == "loxone":
+		if e.loxSurplus.fresh(now, stale) {
+			e.surplusNow, e.batteryShare, e.surplusValid = e.loxSurplus.v, 0, true
+		} else {
+			e.surplusValid, e.surplusReason = false, "kein aktueller Wert auf in/surplus_w"
+		}
+	case !e.cfg.Sources.GridPower.Enabled():
+		e.surplusValid, e.surplusReason = false, "kein Topic für Netzleistung eingestellt"
+	case !e.grid.fresh(now, stale):
+		e.surplusValid, e.surplusReason = false, "Netzleistung ohne aktuellen Wert"
+	default:
+		in.GridW = e.grid.v
+		e.surplusNow, e.batteryShare = Surplus(in, e.batteryFirst)
+		e.surplusValid = true
+	}
+	if e.surplusValid {
+		e.avg.add(e.surplusNow)
+		e.surplusAvg, _ = e.avg.mean()
+	} else {
+		e.avg.reset()
+	}
+
+	// PV-Anteil: was die Wallbox zieht, minus Netzbezug und Batterie-
+	// Entladung, ist PV. Naeherung, solange keine eigenen Messwerte vorliegen.
+	if !e.lastTick.IsZero() && e.powerW > 50 && e.grid.fresh(now, stale) {
+		dtH := now.Sub(e.lastTick).Hours()
+		if dtH > 0 && dtH < 0.1 {
+			pv := e.powerW - math.Max(e.grid.v, 0)
+			if in.BatteryValid && in.BatteryW < 0 {
+				pv += in.BatteryW
+			}
+			pv = math.Max(0, math.Min(pv, e.powerW))
+			e.sessPVWh += pv * dtH
+			e.sessTotalWh += e.powerW * dtH
+		}
+	}
+	e.lastTick = now
+	first := e.batteryFirst
+	e.mu.Unlock()
+
+	if firstChanged {
+		if first {
+			e.decision("Batterievorrang aktiv: BYD lädt zuerst")
+		} else {
+			e.decision("Batterievorrang aufgehoben: Wallbox darf Batterieladung nutzen")
+		}
+	}
+	e.publishAll()
+	e.writeLive(now)
+}
+
+// ── Ausgabe ─────────────────────────────────────────────────────────────
+
+// status leitet den Anzeige-Status aus dem Easee-Betriebszustand ab.
+// Codes: 0 kein Auto, 1 wartet, 2 laedt PV, 3 laedt Netz, 4 pausiert,
+// 5 Phasenwechsel, 6 fertig, 9 Fehler/offline. 4 und 5 setzt erst der Regler.
+func (e *Engine) statusLocked() (int, string) {
+	if !e.opModeKnown {
+		return 9, "keine Daten von der Box"
+	}
+	switch e.opMode {
+	case 1:
+		return 0, "kein Auto"
+	case 3:
+		if e.grid.t.IsZero() || e.powerW <= 0 {
+			return 2, "lädt"
+		}
+		if math.Max(e.grid.v, 0) > e.powerW/2 {
+			return 3, "lädt Netz"
+		}
+		return 2, "lädt PV"
+	case 2, 6, 7, 8:
+		return 1, "wartet"
+	case 4:
+		return 6, "fertig"
+	}
+	return 9, "Fehler"
+}
+
+func (e *Engine) phasesLocked() int {
+	if p := e.outputPhase / 10; p >= 1 && p <= 3 {
+		return p
+	}
+	n := 0
+	for _, c := range e.phaseCurrent {
+		if c > 1 {
+			n++
+		}
+	}
+	return n
+}
+
+func (e *Engine) pvShareLocked() (float64, bool) {
+	if e.sessTotalWh < 1 {
+		return 0, false
+	}
+	return 100 * e.sessPVWh / e.sessTotalWh, true
+}
+
+func itoa(i int) string { return strconv.Itoa(i) }
+func ftoa(f float64, prec int) string {
+	return strconv.FormatFloat(f, 'f', prec, 64)
+}
+func btoa(b bool) string {
+	if b {
+		return "1"
+	}
+	return "0"
+}
+
+// stateValues liefert alle Statuswerte, die unter <prefix>state/ landen.
+func (e *Engine) stateValues() map[string]string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	code, text := e.statusLocked()
+	s := e.settings
+	v := map[string]string{
+		"mode":                    itoa(s.Mode),
+		"mode_name":               config.ModeNames[s.Mode],
+		"status":                  text,
+		"status_code":             itoa(code),
+		"control":                 "aus",
+		"min_current":             itoa(s.MinCurrent),
+		"manual_current":          itoa(s.ManualCurrent),
+		"battery_priority":        btoa(s.BatteryPriority),
+		"battery_soc_threshold":   itoa(s.BatterySoCThreshold),
+		"phases_setting":          itoa(s.Phases),
+		"battery_priority_active": btoa(e.batteryFirst),
+		"phase_switches_today":    "0",
+	}
+	if e.opModeKnown {
+		v["car_connected"] = btoa(carConnected(e.opMode))
+		v["power_w"] = ftoa(math.Round(e.powerW), 0)
+		v["current_a"] = ftoa(e.dynCurrent, 0)
+		v["phases"] = itoa(e.phasesLocked())
+		v["session_kwh"] = ftoa(e.sessionKWh, 2)
+		v["total_kwh"] = ftoa(e.totalKWh, 1)
+	}
+	if share, ok := e.pvShareLocked(); ok {
+		v["session_pv_share"] = ftoa(math.Round(share), 0)
+	}
+	if e.surplusValid {
+		v["surplus_w"] = ftoa(math.Round(e.surplusAvg), 0)
+		v["surplus_now_w"] = ftoa(math.Round(e.surplusNow), 0)
+		v["battery_share_w"] = ftoa(math.Round(e.batteryShare), 0)
+	}
+	now := time.Now()
+	stale := time.Duration(e.cfg.Sources.StaleAfterS) * time.Second
+	if e.grid.fresh(now, stale) {
+		v["grid_w"] = ftoa(math.Round(e.grid.v), 0)
+	}
+	if e.batSoC.fresh(now, stale) {
+		v["battery_soc"] = ftoa(e.batSoC.v, 0)
+	}
+	if e.batPower.fresh(now, stale) {
+		v["battery_w"] = ftoa(math.Round(e.batPower.v), 0)
+	}
+	if !e.carSoC.t.IsZero() && e.carSoC.err == "" {
+		// Auto-SoC aendert sich selten - kein Ablauf wie bei den Leistungen
+		v["car_soc"] = ftoa(e.carSoC.v, 0)
+	}
+	return v
+}
+
+// publishAll sendet alle geaenderten Statuswerte (retained).
+func (e *Engine) publishAll() {
+	for k, val := range e.stateValues() {
+		e.publish("state/"+k, val)
+	}
+}
+
+// publish sendet nur, wenn sich der Wert seit dem letzten Senden geaendert hat.
+func (e *Engine) publish(suffix, val string) {
+	if e.client == nil || !e.client.IsConnected() {
+		return
+	}
+	t := e.topic(suffix)
+	e.mu.Lock()
+	if e.published[t] == val {
+		e.mu.Unlock()
+		return
+	}
+	e.published[t] = val
+	e.mu.Unlock()
+	e.client.Publish(t, 0, true, val)
+}
+
+func (e *Engine) publishHeartbeat() {
+	if e.client != nil && e.client.IsConnected() {
+		e.client.Publish(e.topic("bridge/heartbeat"), 0, false, strconv.FormatInt(time.Now().Unix(), 10))
+	}
+}
+
+// Live ist der Inhalt von live.json.
+type Live struct {
+	Time       time.Time             `json:"time"`
+	Configured bool                  `json:"configured"`
+	Missing    []string              `json:"missing"`
+	Easee      string                `json:"easee"`
+	SignalR    string                `json:"signalr"`
+	MQTT       string                `json:"mqtt"`
+	LastObs    *time.Time            `json:"last_observation,omitempty"`
+	OpMode     *int                  `json:"op_mode,omitempty"`
+	OpModeText string                `json:"op_mode_text"`
+	State      map[string]string     `json:"state"`
+	Settings   Settings              `json:"settings"`
+	Surplus    liveSurplus           `json:"surplus"`
+	Sources    map[string]liveSource `json:"sources"`
+	Raw        []liveRaw             `json:"raw"`
+}
+
+type liveSurplus struct {
+	Valid        bool    `json:"valid"`
+	Reason       string  `json:"reason,omitempty"`
+	NowW         float64 `json:"now_w"`
+	AvgW         float64 `json:"avg_w"`
+	BatteryW     float64 `json:"battery_share_w"`
+	BatteryFirst bool    `json:"battery_first"`
+}
+
+type liveSource struct {
+	Topic string   `json:"topic"`
+	Value *float64 `json:"value,omitempty"`
+	Raw   string   `json:"raw"`
+	AgeS  *int     `json:"age_s,omitempty"`
+	Error string   `json:"error,omitempty"`
+	Fresh bool     `json:"fresh"`
+}
+
+type liveRaw struct {
+	ID    int       `json:"id"`
+	Name  string    `json:"name"`
+	Value string    `json:"value"`
+	Time  time.Time `json:"time"`
+}
+
+func (e *Engine) writeLive(now time.Time) {
+	if e.paths.Live == "" {
+		return
+	}
+	state := e.stateValues()
+	e.mu.Lock()
+	stale := time.Duration(e.cfg.Sources.StaleAfterS) * time.Second
+	src := func(topic string, s sample) liveSource {
+		ls := liveSource{Topic: topic, Raw: s.raw, Error: s.err, Fresh: s.fresh(now, stale)}
+		if !s.t.IsZero() {
+			age := int(now.Sub(s.t).Seconds())
+			ls.AgeS = &age
+			if s.err == "" {
+				v := s.v
+				ls.Value = &v
+			}
+		}
+		return ls
+	}
+	s := e.cfg.Sources
+	carTopic := ""
+	switch s.CarSoCMode {
+	case "loxone":
+		carTopic = e.topic("in/car_soc")
+	case "topic":
+		carTopic = s.CarSoC.Topic
+	}
+	l := Live{
+		Time:       now,
+		Configured: len(e.cfg.Missing()) == 0,
+		Missing:    e.cfg.Missing(),
+		Easee:      e.easeeState,
+		SignalR:    e.signalr,
+		MQTT:       e.mqttState,
+		State:      state,
+		Settings:   e.settings,
+		Surplus: liveSurplus{
+			Valid: e.surplusValid, Reason: e.surplusReason,
+			NowW: math.Round(e.surplusNow), AvgW: math.Round(e.surplusAvg),
+			BatteryW: math.Round(e.batteryShare), BatteryFirst: e.batteryFirst,
+		},
+		Sources: map[string]liveSource{
+			"grid_power":    src(s.GridPower.Topic, e.grid),
+			"battery_soc":   src(s.BatterySoC.Topic, e.batSoC),
+			"battery_power": src(s.BatteryPower.Topic, e.batPower),
+			"car_soc":       src(carTopic, e.carSoC),
+			"surplus":       src(e.topic("in/surplus_w"), e.loxSurplus),
+		},
+	}
+	if !e.lastObsTime.IsZero() {
+		t := e.lastObsTime
+		l.LastObs = &t
+	}
+	if e.opModeKnown {
+		m := e.opMode
+		l.OpMode = &m
+		l.OpModeText = opModeText[m]
+	}
+	for id, o := range e.obs {
+		l.Raw = append(l.Raw, liveRaw{ID: id, Name: o.Name, Value: o.Value, Time: o.Time})
+	}
+	e.mu.Unlock()
+	sort.Slice(l.Raw, func(i, j int) bool { return l.Raw[i].ID < l.Raw[j].ID })
+	if err := writeFileAtomic(e.paths.Live, mustJSON(l, false)); err != nil {
+		log.Printf("live.json konnte nicht geschrieben werden: %v", err)
+	}
+}
+
+// Close beendet den Takt und trennt MQTT geordnet.
+func (e *Engine) Close() {
+	e.closeOnce.Do(func() {
+		close(e.done)
+		if e.client != nil && e.client.IsConnected() {
+			e.client.Publish(e.topic("bridge/signalr"), 1, true, "disconnected").WaitTimeout(time.Second)
+			e.client.Publish(e.topic("bridge/status"), 1, true, "offline").WaitTimeout(time.Second)
+			e.client.Disconnect(250)
+		}
+	})
+}

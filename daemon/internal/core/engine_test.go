@@ -1,0 +1,133 @@
+package core
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"easeelox/internal/config"
+	"easeelox/internal/easee"
+)
+
+type fakeMsg struct {
+	topic   string
+	payload string
+}
+
+func (m fakeMsg) Duplicate() bool   { return false }
+func (m fakeMsg) Qos() byte         { return 0 }
+func (m fakeMsg) Retained() bool    { return false }
+func (m fakeMsg) Topic() string     { return m.topic }
+func (m fakeMsg) MessageID() uint16 { return 0 }
+func (m fakeMsg) Payload() []byte   { return []byte(m.payload) }
+func (m fakeMsg) Ack()              {}
+
+func testEngine(t *testing.T) (*Engine, Paths) {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := config.Defaults()
+	cfg.Easee = config.EaseeConfig{Username: "u", Password: "p", ChargerID: "EH123"}
+	cfg.MQTT.Host = "localhost"
+	cfg.Sources.GridPower.Topic = "smartmeter/grid"
+	cfg.Sources.BatterySoC.Topic = "byd/soc"
+	cfg.Sources.BatteryPower.Topic = "byd/power"
+	p := Paths{
+		State:     filepath.Join(dir, "state.json"),
+		Live:      filepath.Join(dir, "live.json"),
+		Decisions: filepath.Join(dir, "decisions.log"),
+	}
+	return New(&cfg, p), p
+}
+
+func TestEngineFlow(t *testing.T) {
+	e, p := testEngine(t)
+	s := e.cfg.Sources
+
+	e.sourceHandler(&e.grid, s.GridPower)(nil, fakeMsg{"smartmeter/grid", "-3000"})
+	e.sourceHandler(&e.batSoC, s.BatterySoC)(nil, fakeMsg{"byd/soc", "95"})
+	e.sourceHandler(&e.batPower, s.BatteryPower)(nil, fakeMsg{"byd/power", "1000"})
+
+	now := time.Now()
+	for _, o := range []easee.Observation{
+		{ChargerID: "EH123", ID: obsOpMode, Value: "3", Timestamp: now},
+		{ChargerID: "EH123", ID: obsTotalPowerKW, Value: "1.4", Timestamp: now},
+		{ChargerID: "EH123", ID: obsOutputPhase, Value: "10", Timestamp: now},
+		{ChargerID: "EH123", ID: obsDynamicCurrent, Value: "6", Timestamp: now},
+		{ChargerID: "OTHER", ID: obsTotalPowerKW, Value: "9", Timestamp: now}, // fremde Box
+		{ChargerID: "EH123", ID: 128, Value: "geheim", Timestamp: now},        // personenbezogen
+	} {
+		e.HandleObservation(o)
+	}
+
+	e.tick(now)
+	v := e.stateValues()
+	// SoC 95 >= 90: kein Vorrang -> 3000 + 1400 + 1000 - 200 = 5200
+	if v["surplus_now_w"] != "5200" {
+		t.Errorf("surplus_now_w = %q, want 5200", v["surplus_now_w"])
+	}
+	if v["battery_priority_active"] != "0" {
+		t.Errorf("battery_priority_active = %q", v["battery_priority_active"])
+	}
+	if v["power_w"] != "1400" || v["phases"] != "1" || v["car_connected"] != "1" || v["current_a"] != "6" {
+		t.Errorf("Wallbox-Werte falsch: %v", v)
+	}
+	if v["status"] != "lädt PV" {
+		t.Errorf("status = %q", v["status"])
+	}
+
+	// Modus und Schwelle setzen, ungueltige Werte verwerfen.
+	e.setHandler("mode")(nil, fakeMsg{"easeelox/set/mode", "3"})
+	e.setHandler("mode")(nil, fakeMsg{"easeelox/set/mode", "7"})
+	e.setHandler("battery_soc_threshold")(nil, fakeMsg{"x", "100"})
+	e.setHandler("battery_soc_threshold")(nil, fakeMsg{"x", "50"})
+	if e.settings.Mode != 3 || e.settings.BatterySoCThreshold != 100 {
+		t.Fatalf("settings = %+v", e.settings)
+	}
+	// Schwelle 100, SoC 95 < 100-3: jetzt hat die Batterie Vorrang -> 3000+1400-200
+	e.tick(now.Add(10 * time.Second))
+	if v := e.stateValues(); v["surplus_now_w"] != "4200" || v["battery_priority_active"] != "1" {
+		t.Errorf("nach Schwelle 100: %v / %v", v["surplus_now_w"], v["battery_priority_active"])
+	}
+
+	// state.json ueberlebt einen Neustart.
+	e2 := New(e.cfg, p)
+	if e2.settings.Mode != 3 || e2.settings.BatterySoCThreshold != 100 {
+		t.Errorf("nach Neustart: %+v", e2.settings)
+	}
+
+	// live.json ist lesbar und enthaelt keine personenbezogenen Rohwerte.
+	data, err := os.ReadFile(p.Live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l Live
+	if err := json.Unmarshal(data, &l); err != nil {
+		t.Fatal(err)
+	}
+	if !l.Configured || l.Sources["grid_power"].Value == nil || *l.Sources["grid_power"].Value != -3000 {
+		t.Errorf("live.json unerwartet: %+v", l)
+	}
+	if strings.Contains(string(data), "geheim") {
+		t.Error("personenbezogener Wert in live.json")
+	}
+
+	log, _ := os.ReadFile(p.Decisions)
+	if !strings.Contains(string(log), "Modus PV-Überschuss → Max. Ladeleistung") {
+		t.Errorf("Protokoll: %s", log)
+	}
+}
+
+func TestStaleGrid(t *testing.T) {
+	e, _ := testEngine(t)
+	e.sourceHandler(&e.grid, e.cfg.Sources.GridPower)(nil, fakeMsg{"smartmeter/grid", "-2000"})
+	e.tick(time.Now().Add(2 * time.Minute))
+	if e.surplusValid {
+		t.Error("veralteter Netzwert darf keinen Ueberschuss liefern")
+	}
+	if _, ok := e.stateValues()["surplus_w"]; ok {
+		t.Error("surplus_w darf ohne gueltigen Wert nicht gesetzt sein")
+	}
+}

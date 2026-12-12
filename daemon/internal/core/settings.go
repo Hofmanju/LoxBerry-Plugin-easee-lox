@@ -1,0 +1,95 @@
+package core
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"easeelox/internal/config"
+)
+
+// Settings sind die Werte, die Loxone (oder die Uebersichtsseite) zur
+// Laufzeit per MQTT setzt. Sie ueberleben einen Neustart in state.json.
+type Settings struct {
+	Mode                int  `json:"mode"`
+	MinCurrent          int  `json:"min_current"`
+	ManualCurrent       int  `json:"manual_current"`
+	BatteryPriority     bool `json:"battery_priority"`
+	BatterySoCThreshold int  `json:"battery_soc_threshold"`
+	Phases              int  `json:"phases"`
+}
+
+func defaultSettings(c *config.Config) Settings {
+	return Settings{
+		Mode:                c.Charging.DefaultMode,
+		MinCurrent:          c.Charging.DefaultMinCurrent,
+		ManualCurrent:       c.Charging.DefaultManualCurrent,
+		BatteryPriority:     c.Charging.BatteryPriority,
+		BatterySoCThreshold: c.Charging.BatterySoCThreshold,
+		Phases:              c.Charging.Phases,
+	}
+}
+
+// loadSettings liest state.json; fehlt die Datei oder ein Wert, gelten die
+// Startwerte aus config.json. Ungueltige Werte werden korrigiert.
+func loadSettings(path string, c *config.Config) Settings {
+	s := defaultSettings(c)
+	if data, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(data, &s)
+	}
+	return s.sanitize(c)
+}
+
+func (s Settings) sanitize(c *config.Config) Settings {
+	d := defaultSettings(c)
+	if !config.ValidMode(s.Mode) {
+		s.Mode = d.Mode
+	}
+	if s.MinCurrent < c.Charging.MinCurrent || s.MinCurrent > c.Charging.MaxCurrent3P {
+		s.MinCurrent = d.MinCurrent
+	}
+	if s.ManualCurrent < c.Charging.MinCurrent || s.ManualCurrent > c.Charging.MaxCurrent3P {
+		s.ManualCurrent = d.ManualCurrent
+	}
+	if s.BatterySoCThreshold < 80 || s.BatterySoCThreshold > 100 {
+		s.BatterySoCThreshold = d.BatterySoCThreshold
+	}
+	if s.Phases != 0 && s.Phases != 1 && s.Phases != 3 {
+		s.Phases = d.Phases
+	}
+	return s
+}
+
+// saveSettings schreibt atomar (temp + rename), damit ein Stromausfall
+// waehrend des Schreibens keine halbe Datei hinterlaesst.
+func saveSettings(path string, s Settings) error {
+	return writeFileAtomic(path, mustJSON(s, true))
+}
+
+func writeFileAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-"+filepath.Base(path))
+	if err != nil {
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	_ = os.Chmod(tmp.Name(), 0o644)
+	return os.Rename(tmp.Name(), path)
+}
+
+func mustJSON(v any, pretty bool) []byte {
+	var b []byte
+	if pretty {
+		b, _ = json.MarshalIndent(v, "", "  ")
+	} else {
+		b, _ = json.Marshal(v)
+	}
+	return b
+}

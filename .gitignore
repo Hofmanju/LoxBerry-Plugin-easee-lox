@@ -1,0 +1,5 @@
+# Build-Ergebnisse: Programme und ZIP entstehen mit ./build.sh bzw. im
+# GitHub-Workflow, nicht im Repo.
+dist/
+bin/
+*.zip
