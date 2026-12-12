@@ -384,9 +384,12 @@ print <<'HTML';
     </div>
     <div class="card">
       <div class="card-title">Phasenumschaltung</div>
+      <div class="hint" style="margin-bottom:14px">1-phasig lädt das Auto mit 1,4–3,7 kW, 3-phasig mit 4,1–11 kW. Dazwischen liegt eine Lücke. Der Regler wechselt deshalb nur, wenn der Überschuss eine Weile klar über bzw. unter einer Schwelle liegt. Beispiel mit Startwerten: 10 min über 4.400 W → 3 Phasen, 5 min unter 4.000 W → 1 Phase.</div>
       <div class="row">
         <div class="field"><label>1 → 3 ab (W)</label><input type="number" data-path="control.to_3phase_w" data-role="none"></div>
         <div class="field"><label>… für (s)</label><input type="number" data-path="control.to_3phase_delay_s" data-role="none"></div>
+      </div>
+      <div class="row">
         <div class="field"><label>3 → 1 unter (W)</label><input type="number" data-path="control.to_1phase_w" data-role="none"></div>
         <div class="field"><label>… für (s)</label><input type="number" data-path="control.to_1phase_delay_s" data-role="none"></div>
       </div>
@@ -479,7 +482,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.2.4';
+const UI_BUILD = '0.2.5';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -718,8 +721,8 @@ function renderSourceCards() {
         <div class="field" style="flex:3"><label>MQTT-Topic</label>
           <div class="inline"><input type="text" id="src-${s.key}-topic" data-path="sources.${s.key}.topic" data-role="none" placeholder="leer = nicht verwendet">
           <button class="btn btn-secondary btn-sm" onclick="browseTopics('${s.key}')">Suchen</button></div></div>
-        <div class="field"><label>JSON-Feld (optional)</label><input type="text" id="src-${s.key}-key" data-path="sources.${s.key}.json_key" data-role="none" placeholder="z. B. Power"></div>
-        <div class="field"><label>Faktor</label><input type="number" step="any" data-path="sources.${s.key}.factor" data-role="none"></div>
+        <div class="field"><label>JSON-Feld (optional)</label><input type="text" id="src-${s.key}-key" data-path="sources.${s.key}.json_key" data-role="none" placeholder="z. B. value"><div class="hint">Nur wenn das Topic JSON enthält. „Suchen“ trägt es selbst ein.</div></div>
+        <div class="field"><label>Faktor</label><input type="number" step="any" data-path="sources.${s.key}.factor" data-role="none"><div class="hint">1 = Wert passt schon. 1000 = Quelle liefert kW.</div></div>
       </div>
       <div class="checkfield"><div class="toggle" id="src-${s.key}-invert" data-path="sources.${s.key}.invert" onclick="toggleCfg('src-${s.key}-invert')"></div>
         <label onclick="toggleCfg('src-${s.key}-invert')">Vorzeichen umdrehen</label></div>
@@ -947,11 +950,56 @@ function renderLoxone() {
   }).join('');
 }
 
+
+// Erklaerung je Feld: wird beim Start unter das Feld geschrieben.
+// label ersetzt die Feldbeschriftung, wo die kurze Form unklar ist.
+const HELP = {
+  'charging.min_current': {t: 'Kleinster Strom, mit dem geladen wird. Easee und fast alle Autos: 6 A. Das sind 1-phasig ca. 1,4 kW, 3-phasig ca. 4,1 kW.'},
+  'charging.max_current_1p': {t: 'Höchster Strom, den dein Auto auf einer Phase zieht (Skoda meist 16 A = 3,7 kW). Mehr Überschuss braucht 3 Phasen.'},
+  'charging.max_current_3p': {t: 'Obergrenze bei 3 Phasen. 16 A = 11 kW. Nicht höher als die Absicherung der Wallbox.'},
+  'charging.voltage': {t: 'Nur zum Umrechnen von Watt in Ampere. 230 V passt fast immer.'},
+  'charging.reserve_w': {t: 'Dieser Teil des Überschusses wird nie ans Auto gegeben, damit bei einer Wolke nicht sofort Netzstrom fließt. Größer = weniger Netzbezug, aber langsameres Laden.'},
+  'charging.battery_hysteresis': {t: 'Der Batterievorrang endet bei der SoC-Schwelle und beginnt erst wieder, wenn der SoC um diesen Wert darunter fällt. Beispiel Schwelle 90 %, Hysterese 3 %: Vorrang aus ab 90 %, wieder an unter 87 %.'},
+  'charging.default_mode': {t: 'Modus nach der ersten Installation, bis Loxone einen setzt.'},
+  'charging.default_min_current': {t: 'Strom im Modus „Min. Ladeleistung“, bis Loxone einen anderen Wert schickt.'},
+  'charging.default_manual_current': {t: 'Strom im Modus „Manuell“, bis Loxone einen anderen Wert schickt.'},
+  'charging.battery_priority': {t: 'An: Die BYD wird zuerst bis zur SoC-Schwelle geladen, erst danach bekommt das Auto ihren Anteil.'},
+  'charging.battery_soc_threshold': {t: 'Ab diesem Ladestand der BYD darf das Auto die Ladeleistung der Batterie mitnutzen (80–100 %).'},
+  'charging.phases': {t: '„automatisch“ lässt den Regler zwischen 1 und 3 Phasen wählen. Fest 1 oder 3 z. B. für Tests.'},
+  'control.loop_s': {t: 'So oft rechnet der Regler neu.'},
+  'control.average_s': {t: 'Der Überschuss wird über diese Zeit gemittelt. Kurze Spitzen und Wolken lösen dadurch nichts aus.'},
+  'control.send_interval_s': {t: 'Ein höherer Ladestrom wird höchstens so oft an Easee geschickt (Schutz vor Sperre durch Easee). Ein niedrigerer geht immer sofort raus.'},
+  'control.start_delay_s': {label: 'Laden starten, wenn genug Überschuss so lange anliegt (s)', t: '„Genug“ heißt: reicht für den Mindeststrom 1-phasig (ca. 1,4 kW). 180 s = 3 min.'},
+  'control.stop_delay_s': {label: 'Laden pausieren, wenn Überschuss so lange fehlt (s)', t: 'Nur im Modus PV-Überschuss. Bei „Min. Ladeleistung“ lädt es mit Mindeststrom weiter. 300 s = 5 min.'},
+  'control.restart_lock_s': {label: 'Nach einer Pause frühestens wieder starten nach (s)', t: 'Schützt Auto und Schütz vor ständigem Ein/Aus. 300 s = 5 min.'},
+  'control.to_3phase_w': {label: 'Auf 3 Phasen wechseln ab Überschuss (W)', t: 'Standard 4.400 W = 3 × 6 A × 230 V (4.140 W) plus Reserve. Darunter reicht der Überschuss nicht für 3-phasiges Laden.'},
+  'control.to_3phase_delay_s': {label: '… wenn der Überschuss so lange darüber liegt (s)', t: 'Der Überschuss muss diese Zeit am Stück über dem Wert links liegen. 600 s = 10 min. Verhindert Umschalten bei kurzer Sonne.'},
+  'control.to_1phase_w': {label: 'Zurück auf 1 Phase unter Überschuss (W)', t: 'Kleiner als der Wert für 1 → 3. Der Abstand ist die Hysterese, damit nicht ständig hin und her geschaltet wird.'},
+  'control.to_1phase_delay_s': {label: '… wenn der Überschuss so lange darunter liegt (s)', t: 'Der Überschuss muss diese Zeit am Stück unter dem Wert links liegen. 300 s = 5 min.'},
+  'control.phase_switch_lock_s': {label: 'Nach einer Umschaltung so lange keine weitere (s)', t: '900 s = 15 min Sperre nach jedem Wechsel.'},
+  'control.phase_switch_max_day': {label: 'Höchstens so viele Umschaltungen pro Tag', t: 'Danach bleibt die aktuelle Phasenzahl bis Mitternacht.'},
+  'control.phase_switch_pause_s': {label: 'Ladepause beim Wechsel 1 → 3 (s)', t: 'Easee schaltet nur über eine Pause zurück auf 3 Phasen. So lange ruht die Ladung, dann geht es mit 6 A weiter.'},
+  'sources.stale_after_s': {t: 'Kommt so lange kein neuer Netzwert, rechnet das Plugin keinen Überschuss mehr (lädt lieber langsamer als falsch).'},
+  'mqtt.topic_prefix': {t: 'Anfang aller Topics des Plugins. Nur ändern, wenn nötig – die Loxone-Vorlagen nutzen ihn.'},
+  'mqtt.client_id': {t: 'Name des Plugins am Broker. Muss eindeutig sein.'},
+};
+function applyHelp() {
+  document.querySelectorAll('[data-path]').forEach(el => {
+    const h = HELP[el.dataset.path];
+    if (!h) return;
+    const f = el.closest('.field');
+    if (!f) return;
+    if (h.label) { const l = f.querySelector('label'); if (l) l.textContent = h.label; }
+    if (!f.querySelector('.hint.help')) { const d = document.createElement('div'); d.className = 'hint help'; d.textContent = h.t; f.appendChild(d); }
+  });
+}
+
 // ── Start ─────────────────────────────────────────────────────────────
 (async function init() {
   byId('ui-build').textContent = UI_BUILD;
   renderModeButtons();
   renderSourceCards();
+  applyHelp();
   await loadConfig();
   if (location.hash.length > 1) showPage(location.hash.slice(1));
   await pollLive();
