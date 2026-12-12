@@ -479,7 +479,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.2.3';
+const UI_BUILD = '0.2.4';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -762,30 +762,48 @@ async function browseTopics(key) {
   const r = await api('mqtt_browse', {query: 'seconds=5'});
   if (r.error) { byId('browse-hint').textContent = r.error; return; }
   BROWSE = r.topics || [];
-  byId('browse-hint').textContent = BROWSE.length + ' Topics gefunden. Klick übernimmt das Topic.';
+  byId('browse-hint').textContent = BROWSE.length + ' Topics gefunden. Klick übernimmt Topic und JSON-Feld.';
   renderBrowse();
 }
-function renderBrowse() {
-  const norm = x => String(x).toLowerCase().replace(/[\/ %]/g, '_');
-  const q = norm(byId('browse-filter').value);
-  const list = BROWSE.filter(t => !q || norm(t.topic).includes(q) || norm(t.payload).includes(q)).slice(0, 400);
-  byId('browse-list').innerHTML = list.map(t => '<div class="modal-item" data-topic="' + esc(t.topic) + '"><span class="name">' + esc(t.topic) +
-    '</span><span class="meta" title="' + esc(t.payload) + '">' + esc(t.payload) + '</span></div>').join('');
-  byId('browse-list').querySelectorAll('.modal-item').forEach(it => it.onclick = () => chooseTopic(it.dataset.topic));
+// Jede Zahl wird ein eigener Eintrag: bei JSON-Payloads je Zahlenfeld eine
+// Zeile "Topic › Feld", ein Klick setzt Topic UND JSON-Feld.
+function flattenNumbers(obj, prefix, out) {
+  if (obj === null || obj === undefined) return out;
+  if (typeof obj === 'number' || (typeof obj === 'string' && obj.trim() !== '' && !isNaN(Number(obj)))) { out.push([prefix, obj]); return out; }
+  if (typeof obj === 'object' && !Array.isArray(obj)) for (const k of Object.keys(obj)) flattenNumbers(obj[k], prefix ? prefix + '.' + k : k, out);
+  return out;
 }
-function chooseTopic(topic) {
+function browseEntries() {
+  const rows = [];
+  BROWSE.forEach(t => {
+    let obj = null;
+    try { const o = JSON.parse(t.payload); if (o && typeof o === 'object') obj = o; } catch (e) {}
+    if (!obj) { rows.push({topic: t.topic, key: '', value: t.payload}); return; }
+    const nums = flattenNumbers(obj, '', []);
+    if (!nums.length) rows.push({topic: t.topic, key: '', value: t.payload, noNumber: true});
+    // "timestamp"-Felder sind fast nie gemeint - ans Ende
+    nums.sort((x, y) => (/time/i.test(x[0]) ? 1 : 0) - (/time/i.test(y[0]) ? 1 : 0));
+    nums.forEach(n => rows.push({topic: t.topic, key: n[0], value: String(n[1])}));
+  });
+  return rows;
+}
+function renderBrowse() {
+  const norm = x => String(x).toLowerCase().replace(/[\/ %.]/g, '_');
+  const q = norm(byId('browse-filter').value);
+  const list = browseEntries().filter(r => !q || norm(r.topic + '_' + r.key).includes(q) || norm(r.value).includes(q)).slice(0, 400);
+  byId('browse-list').innerHTML = list.map((r, i) => '<div class="modal-item" data-i="' + i + '"><span class="name">' + esc(r.topic) +
+    (r.key ? ' <span style="color:#7cc22a">› ' + esc(r.key) + '</span>' : '') +
+    '</span><span class="meta" title="' + esc(r.value) + '">' + esc(r.value) + '</span></div>').join('');
+  byId('browse-list').querySelectorAll('.modal-item').forEach(it => it.onclick = () => chooseEntry(list[it.dataset.i]));
+}
+function chooseEntry(r) {
   const input = byId('src-' + browseTarget + '-topic');
-  if (input) input.value = topic;
-  const hit = BROWSE.find(t => t.topic === topic);
+  if (input) input.value = r.topic;
   const keyEl = byId('src-' + browseTarget + '-key');
-  if (hit && keyEl) {
-    try {
-      const obj = JSON.parse(hit.payload);
-      if (obj && typeof obj === 'object') { keyEl.placeholder = 'Felder: ' + Object.keys(obj).slice(0, 6).join(', '); toast('Payload ist JSON – bitte JSON-Feld angeben', true); }
-    } catch (e) { keyEl.placeholder = 'z. B. Power'; }
-  }
+  if (keyEl) keyEl.value = r.key;
   closeBrowse();
   updateDirty();
+  toast('Übernommen: ' + r.topic + (r.key ? ' › ' + r.key : '') + ' – bitte speichern', true);
 }
 function closeBrowse() { byId('browse-backdrop').classList.remove('show'); }
 
