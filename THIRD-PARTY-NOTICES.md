@@ -15,7 +15,7 @@ Grundlage dieses Plugins: https://github.com/Holzmusik/LoxBerry-Plugin-EaseeMQTT
 | `daemon/cmd/easeelox/main.go` | Login-Backoff und Krypto-Aufruf aus EaseeMQTT, Rest neu |
 | `webfrontend/htmlauth/*.cgi` | Gestaltung, Hilfsfunktionen und Passwort-Behandlung aus EaseeMQTT, Seiten neu |
 | `postroot.sh`, `preupgrade.sh` | Sicherung der Einstellungen beim Update aus EaseeMQTT, Installation ohne Go-Build neu |
-| `icons/`, `favicon.ico` | aus EaseeMQTT |
+| `icons/`, `favicon.ico` | neu (Wallbox-Motiv, Vorlage `icons/icon.svg`) |
 
 Neu in Easee-Lox: `daemon/internal/core/` (Quellen, Überschuss, Batterievorrang,
 Einstellungen, Statuswerte), `daemon/internal/config/config.go`.
