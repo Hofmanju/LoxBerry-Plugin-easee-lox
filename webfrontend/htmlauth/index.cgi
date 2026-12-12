@@ -184,7 +184,9 @@ print <<'HTML';
 .el-app .notice { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--brd); background: var(--surf2); font-size: 13px; margin-bottom: 16px; }
 .el-app .notice.warn { border-color: var(--warn); }
 .el-app .inline { display: flex; gap: 8px; align-items: center; }
-.el-app .inline input { flex: 1; }
+.el-app .inline input { flex: 1 1 auto !important; min-width: 0 !important; width: auto !important; }
+.el-app .inline > button, .el-app .inline > .ui-btn { flex: 0 0 auto !important; width: auto !important; margin: 0 !important; display: inline-flex !important; }
+.el-app .inline > .ui-input-text { flex: 1 1 auto !important; margin: 0 !important; }
 .el-app .range-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--txt2, #888); margin-top: 2px; }
 .el-app .modal { width: 720px; }
 .el-app #loxone-state-tbody td:nth-child(2), .el-app #loxone-cmd-tbody td:nth-child(2) { width: 42%; }
@@ -263,7 +265,7 @@ print <<'HTML';
   <!-- ── Konto ─────────────────────────────────────────────────── -->
   <section id="page-account" class="page">
     <h2>Konto</h2>
-    <div class="dirty-bar"><span>Ungespeicherte Änderungen auf dieser Seite</span><button class="btn btn-primary btn-sm" onclick="saveConfig()">Jetzt speichern</button></div>
+    <div class="dirty-bar"><span>Ungespeicherte Änderungen auf dieser Seite</span><button data-role="none" class="btn btn-primary btn-sm" onclick="saveConfig()">Jetzt speichern</button></div>
     <div class="card">
       <div class="card-title">Easee-Konto</div>
       <div class="row">
@@ -271,7 +273,7 @@ print <<'HTML';
         <div class="field"><label>Passwort</label><input type="password" id="easee_password" data-path="easee.password" data-role="none" autocomplete="current-password"></div>
       </div>
       <div class="btn-group" style="margin-top:4px">
-        <button class="btn btn-primary" onclick="testEasee()">Verbindung testen und speichern</button>
+        <button data-role="none" class="btn btn-primary" onclick="testEasee()">Verbindung testen und speichern</button>
       </div>
       <div class="hint" id="easee-test-status"></div>
       <div class="hint">Ein erfolgreicher Test speichert die Zugangsdaten sofort. Hat das Konto genau eine Wallbox, wird sie direkt übernommen.</div>
@@ -307,13 +309,13 @@ print <<'HTML';
       </div>
       <div class="checkfield"><div class="toggle" id="publish_raw" data-path="mqtt.publish_raw" onclick="toggleCfg('publish_raw')"></div><label onclick="toggleCfg('publish_raw')">Easee-Rohwerte zusätzlich unter <span class="mono">&lt;Präfix&gt;raw/</span> senden</label></div>
     </div>
-    <div class="btn-group"><button class="btn btn-primary" onclick="saveConfig()">Speichern</button></div>
+    <div class="btn-group"><button data-role="none" class="btn btn-primary" onclick="saveConfig()">Speichern</button></div>
   </section>
 
   <!-- ── Quellen ───────────────────────────────────────────────── -->
   <section id="page-sources" class="page">
     <h2>Quellen</h2>
-    <div class="dirty-bar"><span>Ungespeicherte Änderungen auf dieser Seite</span><button class="btn btn-primary btn-sm" onclick="saveConfig()">Jetzt speichern</button></div>
+    <div class="dirty-bar"><span>Ungespeicherte Änderungen auf dieser Seite</span><button data-role="none" class="btn btn-primary btn-sm" onclick="saveConfig()">Jetzt speichern</button></div>
     <div class="card">
       <div class="card-title">Überschuss</div>
       <div class="field" style="max-width:520px"><label>Woher kommt der Überschuss?</label>
@@ -336,13 +338,13 @@ print <<'HTML';
       <div id="car-soc-loxone" class="hint">Loxone sendet den SoC in % auf <span class="mono" id="car-soc-topic">easeelox/in/car_soc</span>.</div>
       <div class="src-val" id="val-car_soc_loxone"></div>
     </div>
-    <div class="btn-group"><button class="btn btn-primary" onclick="saveConfig()">Speichern</button></div>
+    <div class="btn-group"><button data-role="none" class="btn btn-primary" onclick="saveConfig()">Speichern</button></div>
   </section>
 
   <!-- ── Regelung ──────────────────────────────────────────────── -->
   <section id="page-control" class="page">
     <h2>Regelung</h2>
-    <div class="dirty-bar"><span>Ungespeicherte Änderungen auf dieser Seite</span><button class="btn btn-primary btn-sm" onclick="saveConfig()">Jetzt speichern</button></div>
+    <div class="dirty-bar"><span>Ungespeicherte Änderungen auf dieser Seite</span><button data-role="none" class="btn btn-primary btn-sm" onclick="saveConfig()">Jetzt speichern</button></div>
     <div class="notice">Der Regler ist in diesem Stand noch aus. Die Werte werden gespeichert und gelten, sobald er im Trockenlauf und danach scharf läuft.</div>
     <div class="card">
       <div class="card-title">Ströme und Leistung</div>
@@ -407,7 +409,7 @@ print <<'HTML';
         </select>
         <div class="hint">Welcher Weg bei deiner Box funktioniert, klärt der Handtest (Schritt 3).</div></div>
     </div>
-    <div class="btn-group"><button class="btn btn-primary" onclick="saveConfig()">Speichern</button></div>
+    <div class="btn-group"><button data-role="none" class="btn btn-primary" onclick="saveConfig()">Speichern</button></div>
   </section>
 
   <!-- ── Loxone-Import ─────────────────────────────────────────── -->
@@ -452,7 +454,7 @@ print <<'HTML';
     <div class="card">
       <div class="card-title-row">
         <div class="card-title">Dienst-Log</div>
-        <span><button class="btn btn-secondary btn-sm" onclick="restartService()">Dienst neu starten</button></span>
+        <span><button data-role="none" class="btn btn-secondary btn-sm" onclick="restartService()">Dienst neu starten</button></span>
       </div>
       <div class="status-bar"><span class="status-dot" id="dot-svc2"></span><span id="txt-svc2">...</span></div>
       <pre class="log" id="log-svc"></pre>
@@ -478,13 +480,13 @@ print <<'HTML';
     <div class="hint" style="color:#9a9aa2" id="browse-hint">Lese 5 Sekunden mit ...</div>
     <input type="text" id="browse-filter" data-role="none" placeholder="Filter, z. B. smartmeter, power, soc" oninput="renderBrowse()" style="margin-top:8px">
     <div class="modal-list" id="browse-list"></div>
-    <div class="btn-group" style="margin-bottom:0"><button class="btn btn-secondary btn-sm" onclick="browseTopics(browseTarget)">Neu lesen</button><button class="btn btn-secondary btn-sm" onclick="closeBrowse()">Schließen</button></div>
+    <div class="btn-group" style="margin-bottom:0"><button data-role="none" class="btn btn-secondary btn-sm" onclick="browseTopics(browseTarget)">Neu lesen</button><button data-role="none" class="btn btn-secondary btn-sm" onclick="closeBrowse()">Schließen</button></div>
   </div>
 </div>
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.2.7';
+const UI_BUILD = '0.2.8';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -503,11 +505,11 @@ const SOURCES = [
   {key: 'grid_power', title: 'Netzleistung', unit: 'W', need: 'grid',
    help: 'Nach Umrechnung muss gelten: Bezug positiv, Einspeisung negativ. Liefert dein Zähler es andersherum, „Vorzeichen umdrehen“ einschalten. kW-Werte mit Faktor 1000 umrechnen.'},
   {key: 'battery_soc', title: 'Batterie-SoC (BYD)', unit: '%',
-   help: 'Ladezustand der Hausbatterie in %. Ohne diesen Wert gilt der Batterievorrang immer als aktiv.'},
+   help: 'Ladezustand der Hausbatterie in % (0–100). Viele Systeme senden ihn nur bei Änderung, deshalb gilt er bis zu 30 Minuten. Ohne diesen Wert gilt der Batterievorrang immer als aktiv.'},
   {key: 'battery_power', title: 'Batterieleistung (BYD)', unit: 'W',
    help: 'Nach Umrechnung muss gelten: Laden positiv, Entladen negativ.'},
   {key: 'car_soc', title: 'Auto-SoC aus eigenem Topic', unit: '%', need: 'car_topic',
-   help: 'Ladezustand des Autos in %.'},
+   help: 'Ladezustand des Autos in % (0–100). Gilt bis zu 30 Minuten nach dem letzten Wert.'},
 ];
 
 // ── Hilfen ────────────────────────────────────────────────────────────
@@ -722,11 +724,11 @@ function renderSourceCards() {
       <div class="row">
         <div class="field" style="flex:3"><label>MQTT-Topic</label>
           <div class="inline"><input type="text" id="src-${s.key}-topic" data-path="sources.${s.key}.topic" data-role="none" placeholder="leer = nicht verwendet">
-          <button class="btn btn-secondary btn-sm" onclick="browseTopics('${s.key}')">Suchen</button></div></div>
+          <button data-role="none" class="btn btn-secondary btn-sm" onclick="browseTopics('${s.key}')">Suchen</button></div></div>
         <div class="field"><label>JSON-Feld (optional)</label><input type="text" id="src-${s.key}-key" data-path="sources.${s.key}.json_key" data-role="none" placeholder="z. B. value"><div class="hint">Nur wenn das Topic JSON enthält. „Suchen“ trägt es selbst ein.</div></div>
         <div class="field"><label>Faktor</label><input type="number" step="any" data-path="sources.${s.key}.factor" data-role="none"><div class="hint">1 = Wert passt schon. 1000 = Quelle liefert kW.</div></div>
       </div>
-      <div class="checkfield"><div class="toggle" id="src-${s.key}-invert" data-path="sources.${s.key}.invert" onclick="toggleCfg('src-${s.key}-invert')"></div>
+      <div class="checkfield" style="${s.unit === '%' ? 'display:none' : ''}"><div class="toggle" id="src-${s.key}-invert" data-path="sources.${s.key}.invert" onclick="toggleCfg('src-${s.key}-invert')"></div>
         <label onclick="toggleCfg('src-${s.key}-invert')">Vorzeichen umdrehen</label></div>
       <div class="hint">${s.help}</div>
       <div class="src-val" id="val-${s.key}"></div>
@@ -814,7 +816,7 @@ function closeBrowse() { byId('browse-backdrop').classList.remove('show'); }
 
 // ── Übersicht / Live ──────────────────────────────────────────────────
 function renderModeButtons() {
-  byId('mode-buttons').innerHTML = MODES.map(m => '<button class="mode-btn" data-mode="' + m.n + '" onclick="setMode(' + m.n + ')"><span class="n">' + m.n + ' · ' + m.desc + '</span>' + m.name + '</button>').join('');
+  byId('mode-buttons').innerHTML = MODES.map(m => '<button data-role="none" class="mode-btn" data-mode="' + m.n + '" onclick="setMode(' + m.n + ')"><span class="n">' + m.n + ' · ' + m.desc + '</span>' + m.name + '</button>').join('');
   document.querySelectorAll('.amp-select').forEach(sel => {
     let h = ''; for (let a = 6; a <= 32; a++) h += '<option value="' + a + '">' + a + ' A</option>';
     sel.innerHTML = h;

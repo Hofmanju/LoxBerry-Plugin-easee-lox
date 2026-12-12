@@ -455,7 +455,7 @@ func (e *Engine) tick(now time.Time) {
 	if e.batPower.fresh(now, stale) {
 		in.BatteryW, in.BatteryValid = e.batPower.v, true
 	}
-	if e.batSoC.fresh(now, stale) {
+	if e.batSoC.fresh(now, socStale(stale)) {
 		in.BatterySoC, in.SoCValid = e.batSoC.v, true
 	}
 	pol := BatteryPolicy{
@@ -620,7 +620,7 @@ func (e *Engine) stateValues() map[string]string {
 	if e.grid.fresh(now, stale) {
 		v["grid_w"] = ftoa(math.Round(e.grid.v), 0)
 	}
-	if e.batSoC.fresh(now, stale) {
+	if e.batSoC.fresh(now, socStale(stale)) {
 		v["battery_soc"] = ftoa(e.batSoC.v, 0)
 	}
 	if e.batPower.fresh(now, stale) {
@@ -705,6 +705,15 @@ type liveRaw struct {
 	Time  time.Time `json:"time"`
 }
 
+// socStale: Ladezustaende aendern sich langsam und werden oft nur bei
+// Aenderung gesendet, deshalb gelten sie mindestens 30 Minuten.
+func socStale(stale time.Duration) time.Duration {
+	if stale < 30*time.Minute {
+		return 30 * time.Minute
+	}
+	return stale
+}
+
 func (e *Engine) writeLive(now time.Time) {
 	if e.paths.Live == "" {
 		return
@@ -712,7 +721,11 @@ func (e *Engine) writeLive(now time.Time) {
 	state := e.stateValues()
 	e.mu.Lock()
 	stale := time.Duration(e.cfg.Sources.StaleAfterS) * time.Second
+	var srcAge func(topic string, s sample, stale time.Duration) liveSource
 	src := func(topic string, s sample) liveSource {
+		return srcAge(topic, s, stale)
+	}
+	srcAge = func(topic string, s sample, stale time.Duration) liveSource {
 		ls := liveSource{Topic: topic, Raw: s.raw, Error: s.err, Fresh: s.fresh(now, stale)}
 		if !s.t.IsZero() {
 			age := int(now.Sub(s.t).Seconds())
@@ -748,9 +761,9 @@ func (e *Engine) writeLive(now time.Time) {
 		},
 		Sources: map[string]liveSource{
 			"grid_power":    src(s.GridPower.Topic, e.grid),
-			"battery_soc":   src(s.BatterySoC.Topic, e.batSoC),
+			"battery_soc":   srcAge(s.BatterySoC.Topic, e.batSoC, socStale(stale)),
 			"battery_power": src(s.BatteryPower.Topic, e.batPower),
-			"car_soc":       src(carTopic, e.carSoC),
+			"car_soc":       srcAge(carTopic, e.carSoC, socStale(stale)),
 			"surplus":       src(e.topic("in/surplus_w"), e.loxSurplus),
 		},
 	}
