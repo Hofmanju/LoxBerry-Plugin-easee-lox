@@ -113,7 +113,7 @@ Vom Plugin (alle retained, Klartext):
 `state/car_connected`, `state/car_soc`, `state/grid_w`, `state/battery_soc`,
 `state/battery_w`, `state/battery_priority_active`, `state/phase_switches_today`,
 `state/control` (aus/an), Echo der Vorgaben (`state/min_current`, …),
-`bridge/status` (online/offline, Last Will), `bridge/signalr`,
+`bridge/status` (1 online / 0 offline, Last Will; als Zahl, damit ein virtueller Eingang in Loxone ihn direkt versteht), `bridge/signalr`,
 `bridge/heartbeat` (Unix-Zeit alle 60 s, nicht retained).
 
 Optional (Konto → Rohwerte): alle Easee-Werte unter `raw/<name>`.

@@ -170,7 +170,7 @@ func (e *Engine) Connect() {
 		opts.SetUsername(e.cfg.MQTT.Username)
 		opts.SetPassword(e.cfg.MQTT.Password)
 	}
-	opts.SetWill(statusTopic, "offline", 1, true)
+	opts.SetWill(statusTopic, "0", 1, true)
 	opts.SetAutoReconnect(true)
 	opts.SetConnectRetry(true)
 	opts.SetConnectRetryInterval(5 * time.Second)
@@ -180,7 +180,7 @@ func (e *Engine) Connect() {
 		e.mqttState = "verbunden"
 		e.published = map[string]string{} // nach Reconnect alles neu senden
 		e.mu.Unlock()
-		c.Publish(statusTopic, 1, true, "online")
+		c.Publish(statusTopic, 1, true, "1")
 		e.subscribe(c)
 		e.publishAll()
 		e.publishHeartbeat()
@@ -1019,7 +1019,7 @@ func (e *Engine) publishHeartbeat() {
 		e.client.Publish(e.topic("bridge/heartbeat"), 0, false, strconv.FormatInt(time.Now().Unix(), 10))
 		// Status jede Minute bestaetigen: Loxone startet nach dem Laden der
 		// Config mit 0 (= offline) und meldet sonst faelschlich einen Ausfall.
-		e.client.Publish(e.topic("bridge/status"), 1, true, "online")
+		e.client.Publish(e.topic("bridge/status"), 1, true, "1")
 	}
 }
 
@@ -1182,7 +1182,7 @@ func (e *Engine) Close() {
 		close(e.done)
 		if e.client != nil && e.client.IsConnected() {
 			e.client.Publish(e.topic("bridge/signalr"), 1, true, "disconnected").WaitTimeout(time.Second)
-			e.client.Publish(e.topic("bridge/status"), 1, true, "offline").WaitTimeout(time.Second)
+			e.client.Publish(e.topic("bridge/status"), 1, true, "0").WaitTimeout(time.Second)
 			e.client.Disconnect(250)
 		}
 	})
