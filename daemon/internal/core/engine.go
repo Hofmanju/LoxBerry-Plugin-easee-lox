@@ -1,10 +1,12 @@
 // Package core ist der Kern von Easee-Lox: er sammelt die Werte der Wallbox
 // (SignalR-Push) und der Quellen (MQTT), rechnet den Ueberschuss, nimmt die
 // Einstellungen von Loxone entgegen und publiziert alles unter
-// <prefix>state/... In diesem Stand steuert er die Wallbox noch nicht.
+// <prefix>state/... Der Regler (regulator.go) entscheidet im Takt ueber
+// Strom und Phasen; im Trockenlauf wird das nur angezeigt und protokolliert.
 package core
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"math"
@@ -45,6 +47,16 @@ type rawObs struct {
 	Time  time.Time `json:"time"`
 }
 
+// sentState: was zuletzt an die Wallbox ging (im Trockenlauf: gegangen waere).
+type sentState struct {
+	Known   bool      `json:"known"`
+	Amps    int       `json:"amps"`
+	Phases  int       `json:"phases"`
+	At      time.Time `json:"at"`
+	Error   string    `json:"error,omitempty"`
+	Pending bool      `json:"pending,omitempty"` // hoeherer Wert wartet auf Sendeabstand
+}
+
 type Engine struct {
 	cfg   *config.Config
 	paths Paths
@@ -79,6 +91,12 @@ type Engine struct {
 	sessPVWh, sessTotalWh float64
 	lastTick              time.Time
 
+	// Regler
+	reg      *regulator
+	target   Target
+	sent     sentState
+	actuator func(ctx context.Context, amps int) error
+
 	client    mqtt.Client
 	mqttState string
 	published map[string]string
@@ -96,6 +114,7 @@ func New(cfg *config.Config, paths Paths) *Engine {
 		signalr:      "disconnected",
 		batteryFirst: true,
 		avg:          newAvgWindow(cfg.Control.AverageS / cfg.Control.LoopS),
+		reg:          newRegulator(cfg.Control, cfg.Charging),
 		mqttState:    "nicht verbunden",
 		published:    map[string]string{},
 		done:         make(chan struct{}),
@@ -522,6 +541,7 @@ func (e *Engine) tick(now time.Time) {
 	}
 	e.lastTick = now
 	first := e.batteryFirst
+	events, send := e.regulateLocked(now)
 	e.mu.Unlock()
 
 	if firstChanged {
@@ -531,8 +551,121 @@ func (e *Engine) tick(now time.Time) {
 			e.decision("Batterievorrang aufgehoben: Wallbox darf Batterieladung nutzen")
 		}
 	}
+	prefix := ""
+	if e.cfg.Control.Mode == "dry" {
+		prefix = "Trockenlauf: "
+	}
+	for _, ev := range events {
+		e.decision(prefix + ev)
+	}
+	if send != nil {
+		e.sendCurrent(now, *send)
+	}
 	e.publishAll()
 	e.writeLive(now)
+}
+
+// SetActuator setzt die Funktion, die den Ladestrom an die Wallbox schickt
+// (nur im Live-Betrieb benutzt).
+func (e *Engine) SetActuator(f func(ctx context.Context, amps int) error) {
+	e.mu.Lock()
+	e.actuator = f
+	e.mu.Unlock()
+}
+
+// regulateLocked rechnet den Regler und entscheidet, ob ein neuer Stromwert
+// rausgeht. Rueckgabe: Protokollzeilen und ggf. der zu sendende Wert.
+func (e *Engine) regulateLocked(now time.Time) ([]string, *int) {
+	mode := e.cfg.Control.Mode
+	if mode == "off" {
+		e.target = Target{Reason: "Regler aus"}
+		return nil, nil
+	}
+	in := regInput{
+		Now:          now,
+		Mode:         e.settings.Mode,
+		MinCurrent:   e.settings.MinCurrent,
+		Manual:       e.settings.ManualCurrent,
+		PhaseSetting: e.settings.Phases,
+		CarConnected: e.opModeKnown && carConnected(e.opMode),
+		SurplusValid: e.surplusValid,
+		Surplus:      e.surplusAvg,
+		BoxPhases:    e.phasesLocked(),
+		// Live erst nach dem Phasentest; im Trockenlauf simuliert.
+		CanSwitch: mode == "dry",
+	}
+	old := e.target
+	t, events := e.reg.step(in)
+	e.target = t
+	if !in.CarConnected {
+		e.sent = sentState{}
+		return events, nil
+	}
+	if old.Charge != t.Charge && t.Charge && len(events) == 0 {
+		events = append(events, "Laden: "+t.Reason)
+	}
+	want := 0
+	if t.Charge {
+		want = t.Current
+	}
+	interval := time.Duration(e.cfg.Control.SendIntervalS) * time.Second
+	switch {
+	case !e.sent.Known, want < e.sent.Amps, t.Phases != e.sent.Phases && want != e.sent.Amps:
+		// erster Wert, Absenken und Pause gehen sofort raus
+	case want == e.sent.Amps:
+		e.sent.Pending = false
+		return events, nil
+	case now.Sub(e.sent.At) < interval:
+		e.sent.Pending = true
+		return events, nil
+	}
+	prev := e.sent
+	e.sent = sentState{Known: true, Amps: want, Phases: t.Phases, At: now}
+	if !prev.Known || abs(want-prev.Amps) >= 2 || (want == 0) != (prev.Amps == 0) {
+		verb := "sende"
+		if mode == "dry" {
+			verb = "würde senden"
+		}
+		if want == 0 {
+			events = append(events, verb+": Ladestrom 0 A (Pause)")
+		} else {
+			events = append(events, fmt.Sprintf("%s: Ladestrom %d A auf %d Phase(n), %s", verb, want, t.Phases, t.Reason))
+		}
+	}
+	if mode != "live" {
+		return events, nil
+	}
+	return events, &want
+}
+
+func abs(i int) int {
+	if i < 0 {
+		return -i
+	}
+	return i
+}
+
+// sendCurrent schickt den Ladestrom an Easee (nur live).
+func (e *Engine) sendCurrent(now time.Time, amps int) {
+	e.mu.Lock()
+	act := e.actuator
+	e.mu.Unlock()
+	if act == nil {
+		e.mu.Lock()
+		e.sent.Error = "Easee nicht verbunden"
+		e.sent.Known = false
+		e.mu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := act(ctx, amps); err != nil {
+		e.mu.Lock()
+		e.sent.Error = err.Error()
+		e.sent.Known = false // beim naechsten Takt erneut versuchen
+		e.mu.Unlock()
+		e.decision(fmt.Sprintf("Fehler beim Senden von %d A: %v", amps, err))
+	}
 }
 
 // ── Ausgabe ─────────────────────────────────────────────────────────────
@@ -543,6 +676,9 @@ func (e *Engine) tick(now time.Time) {
 func (e *Engine) statusLocked() (int, string) {
 	if !e.opModeKnown {
 		return 9, "keine Daten von der Box"
+	}
+	if e.cfg.Control.Mode == "live" && carConnected(e.opMode) && e.opMode != 3 && e.opMode != 4 && e.target.Reason != "" && !e.target.Charge {
+		return 4, "pausiert"
 	}
 	switch e.opMode {
 	case 1:
@@ -583,6 +719,16 @@ func (e *Engine) pvShareLocked() (float64, bool) {
 	return 100 * e.sessPVWh / e.sessTotalWh, true
 }
 
+func controlText(m string) string {
+	switch m {
+	case "live":
+		return "aktiv"
+	case "dry":
+		return "trockenlauf"
+	}
+	return "aus"
+}
+
 func itoa(i int) string { return strconv.Itoa(i) }
 func ftoa(f float64, prec int) string {
 	return strconv.FormatFloat(f, 'f', prec, 64)
@@ -605,14 +751,18 @@ func (e *Engine) stateValues() map[string]string {
 		"mode_name":               config.ModeNames[s.Mode],
 		"status":                  text,
 		"status_code":             itoa(code),
-		"control":                 "aus",
+		"control":                 controlText(e.cfg.Control.Mode),
+		"control_reason":          e.target.Reason,
+		"target_charge":           btoa(e.target.Charge),
+		"target_current_a":        itoa(e.target.Current),
+		"target_phases":           itoa(e.target.Phases),
 		"min_current":             itoa(s.MinCurrent),
 		"manual_current":          itoa(s.ManualCurrent),
 		"battery_priority":        btoa(s.BatteryPriority),
 		"battery_soc_threshold":   itoa(s.BatterySoCThreshold),
 		"phases_setting":          itoa(s.Phases),
 		"battery_priority_active": btoa(e.batteryFirst),
-		"phase_switches_today":    "0",
+		"phase_switches_today":    itoa(e.reg.SwitchesToday(time.Now())),
 	}
 	if e.opModeKnown {
 		v["car_connected"] = btoa(carConnected(e.opMode))
@@ -691,8 +841,15 @@ type Live struct {
 	State      map[string]string     `json:"state"`
 	Settings   Settings              `json:"settings"`
 	Surplus    liveSurplus           `json:"surplus"`
+	Control    liveControl           `json:"control"`
 	Sources    map[string]liveSource `json:"sources"`
 	Raw        []liveRaw             `json:"raw"`
+}
+
+type liveControl struct {
+	Mode   string    `json:"mode"`
+	Target Target    `json:"target"`
+	Sent   sentState `json:"sent"`
 }
 
 type liveSurplus struct {
@@ -769,6 +926,7 @@ func (e *Engine) writeLive(now time.Time) {
 		MQTT:       e.mqttState,
 		State:      state,
 		Settings:   e.settings,
+		Control:    liveControl{Mode: e.cfg.Control.Mode, Target: e.target, Sent: e.sent},
 		Surplus: liveSurplus{
 			Valid: e.surplusValid, Reason: e.surplusReason,
 			NowW: math.Round(e.surplusNow), AvgW: math.Round(e.surplusAvg),

@@ -1,0 +1,143 @@
+package core
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"easeelox/internal/config"
+)
+
+func testReg() *regulator {
+	d := config.Defaults()
+	return newRegulator(d.Control, d.Charging)
+}
+
+type sim struct {
+	t   *testing.T
+	r   *regulator
+	now time.Time
+	in  regInput
+	log []string
+}
+
+func newSim(t *testing.T, mode int) *sim {
+	return &sim{t: t, r: testReg(), now: time.Date(2026, 12, 13, 12, 0, 0, 0, time.Local),
+		in: regInput{Mode: mode, MinCurrent: 6, Manual: 10, CarConnected: true, SurplusValid: true, CanSwitch: true, BoxPhases: 1}}
+}
+
+// run laesst den Regler d lang im 10-s-Takt mit Ueberschuss w laufen.
+func (s *sim) run(w float64, d time.Duration) Target {
+	var tg Target
+	for end := s.now.Add(d); !s.now.After(end); s.now = s.now.Add(10 * time.Second) {
+		s.in.Now, s.in.Surplus = s.now, w
+		var ev []string
+		tg, ev = s.r.step(s.in)
+		s.log = append(s.log, ev...)
+	}
+	return tg
+}
+
+func TestRegPVStartStop(t *testing.T) {
+	s := newSim(t, config.ModePV)
+	if tg := s.run(1000, 10*time.Minute); tg.Charge {
+		t.Fatalf("1000 W darf nicht starten: %+v", tg)
+	}
+	// 2000 W reicht fuer 6 A 1-phasig (1380 W), Start nach 180 s
+	if tg := s.run(2000, 170*time.Second); tg.Charge {
+		t.Fatalf("Start zu frueh: %+v", tg)
+	}
+	tg := s.run(2000, 20*time.Second)
+	if !tg.Charge || tg.Phases != 1 || tg.Current != 8 {
+		t.Fatalf("erwartet 8 A 1-phasig, ist %+v", tg)
+	}
+	// Wolke: 500 W fuer 4 min -> laedt mit 6 A weiter, nach 5 min Pause
+	if tg := s.run(500, 4*time.Minute); !tg.Charge || tg.Current != 6 {
+		t.Fatalf("waehrend Stop-Verzoegerung: %+v", tg)
+	}
+	if tg := s.run(500, 70*time.Second); tg.Charge {
+		t.Fatalf("Pause erwartet: %+v", tg)
+	}
+	// Neustart-Sperre 300 s, auch wenn sofort wieder genug da ist
+	if tg := s.run(3000, 200*time.Second); tg.Charge {
+		t.Fatalf("Neustart-Sperre ignoriert: %+v", tg)
+	}
+	if tg := s.run(3000, 3*time.Minute); !tg.Charge {
+		t.Fatalf("nach Sperre kein Start: %+v", tg)
+	}
+	joined := strings.Join(s.log, "\n")
+	if !strings.Contains(joined, "Start:") || !strings.Contains(joined, "Pause:") {
+		t.Errorf("Protokoll: %s", joined)
+	}
+}
+
+func TestRegPhaseSwitch(t *testing.T) {
+	s := newSim(t, config.ModePV)
+	s.run(2500, 4*time.Minute) // laeuft 1-phasig
+	if tg := s.run(6000, 9*time.Minute); tg.Phases != 1 || tg.Current != 16 {
+		t.Fatalf("vor Ablauf der 600 s noch 1-phasig mit max 16 A: %+v", tg)
+	}
+	tg := s.run(6000, 2*time.Minute)
+	if tg.Phases != 3 || tg.Current != 8 {
+		t.Fatalf("erwartet 3 Phasen 8 A: %+v", tg)
+	}
+	// Ueberschuss faellt: nach 300 s unter 4000 W zurueck auf 1, aber erst
+	// nach der Sperre von 900 s seit dem letzten Wechsel
+	tg = s.run(2500, 6*time.Minute)
+	if tg.Phases != 3 || !tg.Charge {
+		t.Fatalf("Sperre: noch 3 Phasen erwartet, laedt weiter: %+v", tg)
+	}
+	tg = s.run(2500, 10*time.Minute)
+	if tg.Phases != 1 || tg.Current != 10 || !tg.Charge {
+		t.Fatalf("erwartet 1 Phase 10 A: %+v", tg)
+	}
+	if s.r.SwitchesToday(s.now) != 2 {
+		t.Errorf("Wechsel heute = %d", s.r.SwitchesToday(s.now))
+	}
+}
+
+func TestRegMinAndFixed(t *testing.T) {
+	s := newSim(t, config.ModeMin)
+	s.in.PhaseSetting = 3
+	s.in.MinCurrent = 8
+	if tg := s.run(0, time.Minute); !tg.Charge || tg.Current != 8 || tg.Phases != 3 {
+		t.Fatalf("Min ohne Ueberschuss: %+v", tg)
+	}
+	if tg := s.run(9000, time.Hour); tg.Current != 13 || tg.Phases != 3 {
+		t.Fatalf("Min + 9 kW, fest 3-phasig: %+v", tg)
+	}
+	s.in.SurplusValid = false
+	if tg := s.run(9000, time.Minute); !tg.Charge || tg.Current != 8 {
+		t.Fatalf("ohne gueltigen Ueberschuss Mindeststrom: %+v", tg)
+	}
+}
+
+func TestRegMaxManualNoCar(t *testing.T) {
+	s := newSim(t, config.ModeMax)
+	if tg := s.run(0, 10*time.Second); !tg.Charge || tg.Phases != 3 || tg.Current != 16 {
+		t.Fatalf("Max: %+v", tg)
+	}
+	s.in.Mode = config.ModeManual
+	s.in.Manual = 40
+	if tg := s.run(0, 10*time.Second); tg.Current != 16 {
+		t.Fatalf("Manuell auf Maximum begrenzt: %+v", tg)
+	}
+	s.in.CarConnected = false
+	if tg := s.run(0, 10*time.Second); tg.Charge {
+		t.Fatalf("ohne Auto: %+v", tg)
+	}
+}
+
+func TestRegNoSwitchLive(t *testing.T) {
+	s := newSim(t, config.ModePV)
+	s.in.CanSwitch = false
+	s.in.BoxPhases = 3
+	tg := s.run(8000, time.Hour)
+	if tg.Phases != 3 || !tg.Charge {
+		t.Fatalf("%+v", tg)
+	}
+	tg = s.run(2000, time.Hour)
+	if tg.Phases != 3 || tg.Charge {
+		t.Fatalf("ohne Phasenwechsel bleibt 3, 2 kW reicht nicht: %+v", tg)
+	}
+}

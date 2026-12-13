@@ -104,7 +104,7 @@ func main() {
 	logLevel := loxberrylog.NewWatcher(loxberrylog.FolderFromConfigPath(cfgPath), "")
 	logLevel.Start(ctx.Done())
 
-	log.Printf("easeelox %s gestartet (Regler aus: rechnet und zeigt an, steuert noch nichts)", version)
+	log.Printf("easeelox %s gestartet (Regler: %s)", version, map[string]string{"off": "aus", "dry": "Trockenlauf, sendet nichts", "live": "aktiv"}[cfg.Control.Mode])
 
 	eng := core.New(cfg, paths)
 	defer eng.Close()
@@ -136,6 +136,13 @@ func runEasee(ctx context.Context, cfg *config.Config, eng *core.Engine, logLeve
 	}
 	eng.SetEaseeState("angemeldet, verbinde SignalR")
 	go auth.RunBackgroundRefresh(ctx)
+
+	// Ladestrom fuer den Regler (nur im Live-Betrieb benutzt). 0 A pausiert.
+	client := easee.NewClient(auth)
+	chargerID := cfg.Easee.ChargerID
+	eng.SetActuator(func(ctx context.Context, amps int) error {
+		return client.SetDynamicCurrent(ctx, chargerID, amps)
+	})
 
 	hub := easee.NewHub(auth, []string{cfg.Easee.ChargerID}, eng.HandleObservation, logLevel)
 	hub.OnState = eng.HandleSignalRState

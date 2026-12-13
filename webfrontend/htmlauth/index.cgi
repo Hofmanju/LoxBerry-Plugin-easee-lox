@@ -181,6 +181,7 @@ print <<'HTML';
 .el-app .src-val.err { color: var(--danger); }
 .el-app .src-val.old { color: var(--warn); }
 .el-app input[type=range] { width: 100%; accent-color: var(--acc); }
+.el-app .notice.ok { border-color: var(--acc); }
 .el-app .notice { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--brd); background: var(--surf2); font-size: 13px; margin-bottom: 16px; }
 .el-app .notice.warn { border-color: var(--warn); }
 .el-app .inline { display: flex; gap: 8px; align-items: center; }
@@ -215,7 +216,7 @@ print <<'HTML';
   <section id="page-overview" class="page active">
     <h2>Übersicht</h2>
     <div class="notice warn" id="setup-notice" style="display:none"></div>
-    <div class="notice">Regler aus: Easee-Lox liest alle Werte und rechnet den Überschuss, steuert die Wallbox aber noch nicht.</div>
+    <div class="notice" id="control-notice">Regler …</div>
     <div class="card">
       <div class="status-bar"><span class="status-dot" id="dot-svc"></span><span id="txt-svc">Dienst ...</span></div>
       <div class="status-bar"><span class="status-dot" id="dot-easee"></span><span id="txt-easee">Easee ...</span></div>
@@ -226,6 +227,16 @@ print <<'HTML';
       <div class="card-title">Lademodus</div>
       <div class="modes" id="mode-buttons"></div>
       <div class="hint">Wirkt wie die Auswahl in Loxone (Topic <span class="mono" id="mode-topic">easeelox/set/mode</span>). Der zuletzt gewählte Modus bleibt über einen Neustart erhalten.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Regler <span class="hint" id="reg-mode" style="font-weight:400"></span></div>
+      <div class="tiles">
+        <div class="tile"><div class="k" id="reg-k-target">Entscheidung</div><div class="v" id="reg-target">–</div><div class="s" id="reg-reason"></div></div>
+        <div class="tile"><div class="k" id="reg-k-sent">Zuletzt gesendet</div><div class="v" id="reg-sent">–</div><div class="s" id="reg-sent-s"></div></div>
+        <div class="tile"><div class="k">Phasenwechsel heute</div><div class="v" id="reg-switches">–</div><div class="s" id="reg-switches-s"></div></div>
+      </div>
+      <div class="hint">Jede Entscheidung steht mit Uhrzeit auf der Seite Protokoll.</div>
     </div>
 
     <div class="card">
@@ -345,7 +356,16 @@ print <<'HTML';
   <section id="page-control" class="page">
     <h2>Regelung</h2>
     <div class="dirty-bar"><span>Ungespeicherte Änderungen auf dieser Seite</span><button data-role="none" class="btn btn-primary btn-sm" onclick="saveConfig()">Jetzt speichern</button></div>
-    <div class="notice">Der Regler ist in diesem Stand noch aus. Die Werte werden gespeichert und gelten, sobald er im Trockenlauf und danach scharf läuft.</div>
+    <div class="card">
+      <div class="card-title">Betriebsart des Reglers</div>
+      <div class="field" style="max-width:520px"><label>Regler</label>
+        <select data-path="control.mode" data-role="none">
+          <option value="dry">Trockenlauf: rechnet und protokolliert, sendet nichts an die Wallbox</option>
+          <option value="live">Aktiv: steuert die Wallbox (Ladestrom)</option>
+          <option value="off">Aus: nur Werte lesen</option>
+        </select></div>
+      <div class="hint">Im Trockenlauf siehst du in der Übersicht und im Protokoll, was der Regler tun würde. Die bisherige Steuerung (z. B. Loxone über easee_home) bleibt dabei unberührt. Phasenwechsel werden im Trockenlauf nur simuliert, im aktiven Betrieb erst nach dem Phasentest freigegeben.</div>
+    </div>
     <div class="card">
       <div class="card-title">Ströme und Leistung</div>
       <div class="row">
@@ -486,7 +506,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.2.9';
+const UI_BUILD = '0.3.0';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -890,8 +910,32 @@ function applyLive(r) {
   const th = byId('set-battery_soc_threshold');
   if (document.activeElement !== th && s.battery_soc_threshold) { th.value = s.battery_soc_threshold; byId('set-threshold-label').textContent = s.battery_soc_threshold + ' %'; }
 
+  applyControl(l, st);
   updateSourceValues(l);
   renderRaw(l.raw || []);
+}
+function applyControl(l, st) {
+  const c = l.control || {}, t = c.target || {}, sent = c.sent || {};
+  const dry = c.mode === 'dry', live = c.mode === 'live';
+  const n = byId('control-notice');
+  n.className = 'notice' + (live ? ' ok' : '');
+  n.textContent = live ? 'Regler aktiv: Easee-Lox steuert den Ladestrom der Wallbox.'
+    : dry ? 'Trockenlauf: Der Regler rechnet und protokolliert, was er tun würde, sendet aber nichts an die Wallbox.'
+    : 'Regler aus: Easee-Lox liest nur Werte und rechnet den Überschuss.';
+  byId('reg-mode').textContent = live ? '· aktiv' : dry ? '· Trockenlauf' : '· aus';
+  byId('reg-k-target').textContent = dry ? 'Würde jetzt' : 'Entscheidung';
+  byId('reg-k-sent').textContent = dry ? 'Würde gesendet haben' : 'Zuletzt gesendet';
+  if (c.mode === 'off') { byId('reg-target').textContent = '–'; byId('reg-reason').textContent = 'Regler aus'; }
+  else if (st.car_connected !== '1') { byId('reg-target').textContent = 'nichts'; byId('reg-reason').textContent = t.reason || 'kein Auto angesteckt'; }
+  else {
+    byId('reg-target').textContent = t.charge ? t.current_a + ' A · ' + t.phases + '-phasig' : 'Pause';
+    byId('reg-reason').textContent = t.reason || '';
+  }
+  byId('reg-sent').textContent = sent.known ? (sent.amps === 0 ? '0 A (Pause)' : sent.amps + ' A · ' + sent.phases + '-phasig') : '–';
+  byId('reg-sent-s').textContent = sent.error ? 'Fehler: ' + sent.error
+    : (sent.known && sent.at ? 'um ' + new Date(sent.at).toLocaleTimeString('de-DE') : '') + (sent.pending ? ' · höherer Wert wartet auf Sendeabstand' : '');
+  byId('reg-switches').textContent = st.phase_switches_today || '0';
+  byId('reg-switches-s').textContent = dry ? 'simuliert' : (live ? 'erst nach Phasentest' : '');
 }
 function renderRaw(raw) {
   byId('raw-tbody').innerHTML = raw.map(o => '<tr><td class="mono">' + o.id + '</td><td>' + esc(o.name) + '</td><td class="mono">' + esc(o.value) +
@@ -928,7 +972,8 @@ const STATE_TOPICS = [
   ['total_kwh', 'Zählerstand Box'], ['car_connected', 'Auto angesteckt 0/1'], ['car_soc', 'Auto-SoC %'],
   ['grid_w', 'Netzleistung W'], ['battery_soc', 'Batterie-SoC %'], ['battery_w', 'Batterieleistung W'],
   ['battery_priority_active', 'Batterievorrang gerade aktiv 0/1'], ['phase_switches_today', 'Phasenwechsel heute'],
-  ['control', 'Regler an/aus'],
+  ['control', 'Regler: aus / trockenlauf / aktiv'], ['control_reason', 'Begründung der letzten Entscheidung (Text)'],
+  ['target_charge', 'Regler will laden 0/1'], ['target_current_a', 'Regler-Ziel Ladestrom A'], ['target_phases', 'Regler-Ziel Phasen'],
 ];
 const BRIDGE_TOPICS = [['status', 'online/offline'], ['signalr', 'connected/disconnected'], ['heartbeat', 'Unix-Zeit alle 60 s (Watchdog)']];
 const SET_TOPICS = [

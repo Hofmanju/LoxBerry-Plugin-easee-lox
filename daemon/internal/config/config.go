@@ -84,23 +84,24 @@ type ChargingConfig struct {
 	Phases               int  `json:"phases"` // 0 = automatisch, 1, 3
 }
 
-// ControlConfig: Zeiten und Schwellen des Reglers. In diesem Stand rechnet
-// der Dienst nur und steuert noch nichts (Enabled bleibt false).
+// ControlConfig: Zeiten und Schwellen des Reglers.
 type ControlConfig struct {
-	Enabled           bool `json:"enabled"`
-	LoopS             int  `json:"loop_s"`
-	AverageS          int  `json:"average_s"`
-	SendIntervalS     int  `json:"send_interval_s"`
-	StartDelayS       int  `json:"start_delay_s"`
-	StopDelayS        int  `json:"stop_delay_s"`
-	RestartLockS      int  `json:"restart_lock_s"`
-	To3PhaseW         int  `json:"to_3phase_w"`
-	To3PhaseDelayS    int  `json:"to_3phase_delay_s"`
-	To1PhaseW         int  `json:"to_1phase_w"`
-	To1PhaseDelayS    int  `json:"to_1phase_delay_s"`
-	PhaseSwitchLockS  int  `json:"phase_switch_lock_s"`
-	PhaseSwitchMaxDay int  `json:"phase_switch_max_day"`
-	PhaseSwitchPauseS int  `json:"phase_switch_pause_s"`
+	// Mode: "off" = Regler aus, "dry" = Trockenlauf (rechnet, protokolliert,
+	// sendet nichts an die Wallbox), "live" = steuert die Wallbox.
+	Mode              string `json:"mode"`
+	LoopS             int    `json:"loop_s"`
+	AverageS          int    `json:"average_s"`
+	SendIntervalS     int    `json:"send_interval_s"`
+	StartDelayS       int    `json:"start_delay_s"`
+	StopDelayS        int    `json:"stop_delay_s"`
+	RestartLockS      int    `json:"restart_lock_s"`
+	To3PhaseW         int    `json:"to_3phase_w"`
+	To3PhaseDelayS    int    `json:"to_3phase_delay_s"`
+	To1PhaseW         int    `json:"to_1phase_w"`
+	To1PhaseDelayS    int    `json:"to_1phase_delay_s"`
+	PhaseSwitchLockS  int    `json:"phase_switch_lock_s"`
+	PhaseSwitchMaxDay int    `json:"phase_switch_max_day"`
+	PhaseSwitchPauseS int    `json:"phase_switch_pause_s"`
 	// PhaseSwitchMethod: "circuit" (dynamische Stromkreis-Grenzen) oder
 	// "phase_mode" (Rueckfallweg). Wird in Schritt 3 festgelegt.
 	PhaseSwitchMethod string `json:"phase_switch_method"`
@@ -130,7 +131,7 @@ func Defaults() Config {
 			BatteryPriority: true, BatterySoCThreshold: 90, BatteryHysteresis: 3, Phases: 0,
 		},
 		Control: ControlConfig{
-			LoopS: 10, AverageS: 60, SendIntervalS: 30,
+			Mode: "dry", LoopS: 10, AverageS: 60, SendIntervalS: 30,
 			StartDelayS: 180, StopDelayS: 300, RestartLockS: 300,
 			To3PhaseW: 4400, To3PhaseDelayS: 600, To1PhaseW: 4000, To1PhaseDelayS: 300,
 			PhaseSwitchLockS: 900, PhaseSwitchMaxDay: 6, PhaseSwitchPauseS: 60,
@@ -233,6 +234,11 @@ func (c *Config) normalize() {
 	}
 	if c.Control.AverageS < c.Control.LoopS {
 		c.Control.AverageS = c.Control.LoopS
+	}
+	switch c.Control.Mode {
+	case "off", "dry", "live":
+	default:
+		c.Control.Mode = "dry"
 	}
 	if c.Control.PhaseSwitchMethod != "phase_mode" {
 		c.Control.PhaseSwitchMethod = "circuit"

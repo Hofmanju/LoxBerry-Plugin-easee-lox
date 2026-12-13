@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -133,5 +134,36 @@ func TestStaleGrid(t *testing.T) {
 	}
 	if _, ok := e.stateValues()["surplus_w"]; ok {
 		t.Error("surplus_w darf ohne gueltigen Wert nicht gesetzt sein")
+	}
+}
+
+func TestEngineDryRunSendsNothing(t *testing.T) {
+	e, p := testEngine(t)
+	calls := 0
+	e.SetActuator(func(_ context.Context, _ int) error { calls++; return nil })
+	e.settings.Mode = config.ModeMax
+	now := time.Now()
+	e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: obsOpMode, Value: "2", Timestamp: now})
+	e.sourceHandler(&e.grid, e.cfg.Sources.GridPower)(nil, fakeMsg{"smartmeter/grid", "500"})
+	e.tick(now)
+	v := e.stateValues()
+	if v["control"] != "trockenlauf" || v["target_charge"] != "1" || v["target_current_a"] != "16" || v["target_phases"] != "3" {
+		t.Fatalf("Trockenlauf-Werte: %v", v)
+	}
+	if calls != 0 {
+		t.Fatalf("Trockenlauf hat %d mal gesendet", calls)
+	}
+	log, _ := os.ReadFile(p.Decisions)
+	if !strings.Contains(string(log), "Trockenlauf: würde senden: Ladestrom 16 A auf 3 Phase(n)") {
+		t.Errorf("Protokoll: %s", log)
+	}
+
+	// Live: derselbe Wert geht einmal raus
+	e.cfg.Control.Mode = "live"
+	e.sent = sentState{}
+	e.tick(now.Add(10 * time.Second))
+	e.tick(now.Add(20 * time.Second))
+	if calls != 1 {
+		t.Fatalf("live: %d Sendungen, erwartet 1", calls)
 	}
 }

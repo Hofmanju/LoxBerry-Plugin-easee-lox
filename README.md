@@ -4,10 +4,17 @@ LoxBerry-Plugin für die Easee-Home-Wallbox. Easee-Lox soll die Wallbox selbst
 regeln: Loxone wählt nur noch den Lademodus und zeigt Werte an, Überschuss-,
 Batterie- und Phasenlogik laufen im Plugin.
 
-**Stand 0.2.0 (Schritt 2 des Umsetzungsplans):** Das Plugin verbindet sich mit
+**Stand 0.3.0 (Schritt 4 des Umsetzungsplans):** Das Plugin verbindet sich mit
 der Easee-Cloud und dem MQTT-Broker, liest alle Eingangswerte, rechnet den
-Überschuss und nimmt Modus und Vorgaben von Loxone entgegen. **Es steuert die
-Wallbox noch nicht.** Die bisherige Loxone-Logik läuft unverändert weiter.
+Überschuss und nimmt Modus und Vorgaben von Loxone entgegen. Der Regler läuft
+standardmäßig im **Trockenlauf**: Er entscheidet über Strom und Phasen, zeigt
+das in der Übersicht und schreibt es ins Protokoll, **sendet aber nichts an die
+Wallbox**. Die bisherige Loxone-Logik läuft unverändert weiter.
+
+Betriebsart (Seite Regelung, `control.mode`): `dry` Trockenlauf, `live` steuert
+den Ladestrom über `set_dynamic_charger_current` (0 A = Pause), `off` nur lesen.
+Phasenwechsel werden im Trockenlauf simuliert und im aktiven Betrieb erst nach
+dem Phasentest freigegeben.
 
 Grundlage ist [EaseeMQTT v0.1.12](https://github.com/Holzmusik/LoxBerry-Plugin-EaseeMQTT)
 (MIT). Herkunft der Teile: siehe `THIRD-PARTY-NOTICES.md`.
@@ -43,11 +50,11 @@ markiert.
 
 ## Lademodi
 
-| Nr. | Modus | Geplantes Verhalten (Regler ab Schritt 4) |
+| Nr. | Modus | Verhalten des Reglers |
 |---|---|---|
-| 1 | PV-Überschuss | lädt nur mit Überschuss, sonst Pause |
+| 1 | PV-Überschuss | Start nach `start_delay_s` mit genug Überschuss für 6 A, Pause nach `stop_delay_s` ohne, Neustart-Sperre `restart_lock_s` |
 | 2 | Min. Ladeleistung | immer Mindeststrom, Überschuss kommt dazu |
-| 3 | Max. Ladeleistung | volle Leistung, 3-phasig |
+| 3 | Max. Ladeleistung | volle Leistung, 3-phasig (außer Phasen fest 1) |
 | 4 | Manuell | fester Strom aus `set/manual_current` |
 
 ## Überschuss
