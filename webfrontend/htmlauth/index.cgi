@@ -366,6 +366,26 @@ print <<'HTML';
         </select></div>
       <div class="hint">Im Trockenlauf siehst du in der Übersicht und im Protokoll, was der Regler tun würde. Die bisherige Steuerung (z. B. Loxone über easee_home) bleibt dabei unberührt. Phasenwechsel werden im Trockenlauf nur simuliert, im aktiven Betrieb erst nach dem Phasentest freigegeben.</div>
     </div>
+
+    <div class="card">
+      <div class="card-title">Phasentest</div>
+      <div class="hint" style="margin-bottom:12px">Diese Knöpfe schicken sofort einen Befehl an die Wallbox, auch im Trockenlauf. Nur mit angestecktem Auto verwenden. Die bisherige Steuerung aus Loxone kann die Werte jederzeit wieder überschreiben.</div>
+      <div class="tiles">
+        <div class="tile"><div class="k">Phasenmodus Box</div><div class="v" id="pt-mode">–</div><div class="s">muss „automatisch“ sein</div></div>
+        <div class="tile"><div class="k">Lädt auf</div><div class="v" id="pt-phases">–</div><div class="s" id="pt-power"></div></div>
+        <div class="tile"><div class="k">Ströme L1 / L2 / L3</div><div class="v" id="pt-currents">–</div><div class="s">gemessen</div></div>
+        <div class="tile"><div class="k">Ladestrom-Grenze Box</div><div class="v" id="pt-charger">–</div><div class="s" id="pt-reason"></div></div>
+        <div class="tile"><div class="k">Stromkreis L1 / L2 / L3</div><div class="v" id="pt-circuit">–</div><div class="s" id="pt-saved"></div></div>
+      </div>
+      <div class="btn-group">
+        <button data-role="none" class="btn btn-secondary" onclick="phaseTest('current:6')">Laden mit 6 A</button>
+        <button data-role="none" class="btn btn-secondary" onclick="phaseTest('current:10')">Laden mit 10 A</button>
+        <button data-role="none" class="btn btn-secondary" onclick="phaseTest('current:0')">Pause (0 A)</button>
+        <button data-role="none" class="btn btn-secondary" onclick="phaseTest('phases:1')">Auf 1 Phase</button>
+        <button data-role="none" class="btn btn-secondary" onclick="phaseTest('phases:3')">Zurück auf 3 Phasen</button>
+      </div>
+      <div class="hint">Jeder Befehl und seine Antwort stehen im Protokoll. Die Werte oben aktualisieren sich von selbst, die Box meldet Änderungen meist nach 10 bis 60 Sekunden.</div>
+    </div>
     <div class="card">
       <div class="card-title">Ströme und Leistung</div>
       <div class="row">
@@ -468,7 +488,7 @@ print <<'HTML';
     <h2>Protokoll</h2>
     <div class="card">
       <div class="card-title">Entscheidungen und Ereignisse</div>
-      <div class="hint" style="margin-bottom:10px">Moduswechsel, Vorgaben, Auto an/ab, Batterievorrang. Später auch jede Entscheidung des Reglers mit Grund.</div>
+      <div class="hint" style="margin-bottom:10px">Moduswechsel, Vorgaben, Auto an/ab, Batterievorrang. Dazu jede Entscheidung des Reglers mit Grund (im Trockenlauf mit „Trockenlauf:“ davor) und jeder Befehl aus dem Phasentest.</div>
       <pre class="log" id="log-decisions"></pre>
     </div>
     <div class="card">
@@ -506,7 +526,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.1';
+const UI_BUILD = '0.3.2';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -911,8 +931,27 @@ function applyLive(r) {
   if (document.activeElement !== th && s.battery_soc_threshold) { th.value = s.battery_soc_threshold; byId('set-threshold-label').textContent = s.battery_soc_threshold + ' %'; }
 
   applyControl(l, st);
+  applyBox(l);
   updateSourceValues(l);
   renderRaw(l.raw || []);
+}
+const PHASE_MODE_TEXT = {1: 'fest 1-phasig', 2: 'automatisch', 3: 'fest 3-phasig'};
+function applyBox(l) {
+  const b = l.box || {};
+  const a = v => (v === undefined || v === null) ? '–' : (Math.round(v * 10) / 10).toLocaleString('de-DE');
+  byId('pt-mode').textContent = PHASE_MODE_TEXT[b.phase_mode] || (b.phase_mode ? String(b.phase_mode) : '–');
+  byId('pt-phases').textContent = b.phases ? b.phases + (b.phases === 1 ? ' Phase' : ' Phasen') : '–';
+  byId('pt-power').textContent = b.power_w !== undefined ? fmt(b.power_w, 0, 'W') : '';
+  byId('pt-currents').textContent = b.currents ? b.currents.map(a).join(' / ') + ' A' : '–';
+  byId('pt-charger').textContent = b.charger_dynamic !== undefined ? a(b.charger_dynamic) + ' A' : '–';
+  byId('pt-reason').textContent = b.reason_no_current ? 'Grund ohne Strom: Code ' + b.reason_no_current : '';
+  byId('pt-circuit').textContent = b.circuit_dynamic ? b.circuit_dynamic.map(a).join(' / ') + ' A' : '–';
+  byId('pt-saved').textContent = b.circuit_saved ? 'vor dem Test: ' + b.circuit_saved.join(' / ') + ' A' : 'dynamische Grenzen';
+}
+async function phaseTest(cmd) {
+  const r = await api('phasetest', {method: 'POST', body: {cmd}});
+  toast(r.ok ? 'Befehl gesendet: ' + cmd : (r.error || 'Fehler'), !!r.ok);
+  setTimeout(pollLive, 1500);
 }
 function applyControl(l, st) {
   const c = l.control || {}, t = c.target || {}, sent = c.sent || {};

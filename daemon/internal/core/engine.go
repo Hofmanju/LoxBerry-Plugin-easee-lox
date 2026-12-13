@@ -57,6 +57,12 @@ type sentState struct {
 	Pending bool      `json:"pending,omitempty"` // hoeherer Wert wartet auf Sendeabstand
 }
 
+// EaseeControl: was der Dienst an die Wallbox schicken kann.
+type EaseeControl interface {
+	SetChargerCurrent(ctx context.Context, amps int) error
+	SetCircuitCurrent(ctx context.Context, p1, p2, p3 int) error
+}
+
 type Engine struct {
 	cfg   *config.Config
 	paths Paths
@@ -92,10 +98,17 @@ type Engine struct {
 	lastTick              time.Time
 
 	// Regler
-	reg      *regulator
-	target   Target
-	sent     sentState
-	actuator func(ctx context.Context, amps int) error
+	reg     *regulator
+	target  Target
+	sent    sentState
+	control EaseeControl
+
+	// Box-Werte fuer Phasentest und Anzeige
+	phaseMode     int
+	circuitDyn    [3]float64 // Observation 111-113
+	circuitBefore *[3]int    // Stromkreis-Grenzen vor dem ersten Phasentest
+	reasonNoCurr  int
+	outputCurrent float64
 
 	client    mqtt.Client
 	mqttState string
@@ -175,6 +188,7 @@ func (e *Engine) subscribe(c mqtt.Client) {
 	sub(e.topic("set/battery_priority"), e.setHandler("battery_priority"))
 	sub(e.topic("set/battery_soc_threshold"), e.setHandler("battery_soc_threshold"))
 	sub(e.topic("set/phases"), e.setHandler("phases"))
+	sub(e.topic("cmd/phasetest"), e.phaseTestHandler)
 
 	s := e.cfg.Sources
 	if s.SurplusMode == "loxone" {
@@ -432,6 +446,18 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 			e.maxCurrent = f
 		case obsOutputPhase:
 			e.outputPhase = int(f)
+		case obsPhaseMode:
+			e.phaseMode = int(f)
+		case obsDynCircuitP1:
+			e.circuitDyn[0] = f
+		case obsDynCircuitP2:
+			e.circuitDyn[1] = f
+		case obsDynCircuitP3:
+			e.circuitDyn[2] = f
+		case obsReasonNoCurrent:
+			e.reasonNoCurr = int(f)
+		case obsOutputCurrent:
+			e.outputCurrent = f
 		case obsCurrentT3:
 			e.phaseCurrent[0] = f
 		case obsCurrentT4:
@@ -450,7 +476,8 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 		e.publish("raw/"+name, o.Value)
 	}
 	switch o.ID {
-	case obsOpMode, obsTotalPowerKW, obsSessionKWh, obsLifetimeKWh, obsDynamicCurrent, obsOutputPhase:
+	case obsOpMode, obsTotalPowerKW, obsSessionKWh, obsLifetimeKWh, obsDynamicCurrent, obsOutputPhase,
+		obsDynCircuitP1, obsDynCircuitP2, obsDynCircuitP3, obsCurrentT3, obsCurrentT4, obsCurrentT5, obsPhaseMode:
 		e.publishAll()
 	}
 }
@@ -565,11 +592,11 @@ func (e *Engine) tick(now time.Time) {
 	e.writeLive(now)
 }
 
-// SetActuator setzt die Funktion, die den Ladestrom an die Wallbox schickt
-// (nur im Live-Betrieb benutzt).
-func (e *Engine) SetActuator(f func(ctx context.Context, amps int) error) {
+// SetControl setzt die Verbindung, ueber die Befehle an die Wallbox gehen
+// (Regler im Live-Betrieb und Phasentest).
+func (e *Engine) SetControl(c EaseeControl) {
 	e.mu.Lock()
-	e.actuator = f
+	e.control = c
 	e.mu.Unlock()
 }
 
@@ -649,9 +676,9 @@ func abs(i int) int {
 // sendCurrent schickt den Ladestrom an Easee (nur live).
 func (e *Engine) sendCurrent(now time.Time, amps int) {
 	e.mu.Lock()
-	act := e.actuator
+	ctl := e.control
 	e.mu.Unlock()
-	if act == nil {
+	if ctl == nil {
 		e.mu.Lock()
 		e.sent.Error = "Easee nicht verbunden"
 		e.sent.Known = false
@@ -660,7 +687,7 @@ func (e *Engine) sendCurrent(now time.Time, amps int) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	if err := act(ctx, amps); err != nil {
+	if err := ctl.SetChargerCurrent(ctx, amps); err != nil {
 		e.mu.Lock()
 		e.sent.Error = err.Error()
 		e.sent.Known = false // beim naechsten Takt erneut versuchen
@@ -843,8 +870,22 @@ type Live struct {
 	Settings   Settings              `json:"settings"`
 	Surplus    liveSurplus           `json:"surplus"`
 	Control    liveControl           `json:"control"`
+	Box        liveBox               `json:"box"`
 	Sources    map[string]liveSource `json:"sources"`
 	Raw        []liveRaw             `json:"raw"`
+}
+
+type liveBox struct {
+	PhaseMode       int        `json:"phase_mode"`
+	OutputPhase     int        `json:"output_phase"`
+	Phases          int        `json:"phases"`
+	Currents        [3]float64 `json:"currents"`
+	CircuitDynamic  [3]float64 `json:"circuit_dynamic"`
+	ChargerDynamic  float64    `json:"charger_dynamic"`
+	MaxCurrent      float64    `json:"max_current"`
+	PowerW          float64    `json:"power_w"`
+	ReasonNoCurrent int        `json:"reason_no_current"`
+	CircuitSaved    *[3]int    `json:"circuit_saved,omitempty"`
 }
 
 type liveControl struct {
@@ -929,6 +970,12 @@ func (e *Engine) writeLive(now time.Time) {
 		State:      state,
 		Settings:   e.settings,
 		Control:    liveControl{Mode: e.cfg.Control.Mode, Target: e.target, Sent: e.sent},
+		Box: liveBox{
+			PhaseMode: e.phaseMode, OutputPhase: e.outputPhase, Phases: e.phasesLocked(),
+			Currents: e.phaseCurrent, CircuitDynamic: e.circuitDyn, ChargerDynamic: e.dynCurrent,
+			MaxCurrent: e.maxCurrent, PowerW: math.Round(e.powerW), ReasonNoCurrent: e.reasonNoCurr,
+			CircuitSaved: e.circuitBefore,
+		},
 		Surplus: liveSurplus{
 			Valid: e.surplusValid, Reason: e.surplusReason,
 			NowW: math.Round(e.surplusNow), AvgW: math.Round(e.surplusAvg),

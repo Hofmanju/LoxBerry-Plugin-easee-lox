@@ -396,6 +396,19 @@ elsif ($action eq 'set') {
     err("mosquitto_pub fehlgeschlagen: $o") if $rc != 0;
     out({ ok => JSON::PP::true });
 }
+elsif ($action eq 'phasetest') {
+    # Phasentest von Hand: NICHT retained, damit ein Neustart ihn nie erneut
+    # ausfuehrt. Der Dienst schickt den Befehl auch im Trockenlauf an die Box.
+    my $body = read_json_body();
+    my $cmd = $body->{cmd} // '';
+    err('Unbekannter Testbefehl') unless $cmd =~ /^(current:\d{1,2}|phases:[13])$/;
+    my @args = mqtt_args();
+    err('Kein MQTT-Broker eingestellt') unless @args;
+    my $prefix = load_config()->{mqtt}{topic_prefix} || 'easeelox/';
+    my ($rc, $o) = run_capture('mosquitto_pub', @args, '-q', '1', '-t', "${prefix}cmd/phasetest", '-m', $cmd);
+    err("mosquitto_pub fehlgeschlagen: $o") if $rc != 0;
+    out({ ok => JSON::PP::true });
+}
 elsif ($action eq 'mqtt_browse') {
     # Alle Topics einige Sekunden mitlesen (retained Werte kommen sofort) -
     # zum Finden der smartmeter-ng-/BYD-Topics auf der Seite Quellen.

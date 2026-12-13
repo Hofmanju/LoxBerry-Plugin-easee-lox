@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -210,4 +211,55 @@ func (c *Client) SetLedStripBrightness(ctx context.Context, chargerID string, br
 // minimalen Strom signalisiert (Observation 37, "ENABLE_IDLE_CURRENT").
 func (c *Client) SetIdleCurrentEnabled(ctx context.Context, chargerID string, enabled bool) error {
 	return c.doJSON(ctx, http.MethodPost, "/chargers/"+chargerID+"/settings", map[string]bool{"enableIdleCurrent": enabled}, nil)
+}
+
+// ── Stromkreis (Phasenumschaltung) ──────────────────────────────────────
+// Pfade und Feldnamen wie in pyeasee 0.8.23 (site.py Circuit.set_dynamic_current,
+// easee.py get_site): POST /sites/{site}/circuits/{circuit}/dynamicCurrent mit
+// {phase1, phase2, phase3, timeToLive}. Bei Phasenmodus "automatisch" laedt
+// die Box 1-phasig, wenn phase2 und phase3 auf 0 stehen.
+
+// CircuitRef bezeichnet den Stromkreis, an dem die Wallbox haengt.
+type CircuitRef struct {
+	SiteID    int
+	CircuitID int
+}
+
+// FindCircuit sucht Standort und Stromkreis der Wallbox.
+func (c *Client) FindCircuit(ctx context.Context, chargerID string) (CircuitRef, error) {
+	var sites []struct {
+		ID int `json:"id"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, "/sites", nil, &sites); err != nil {
+		return CircuitRef{}, err
+	}
+	for _, s := range sites {
+		var site struct {
+			ID       int `json:"id"`
+			Circuits []struct {
+				ID       int `json:"id"`
+				Chargers []struct {
+					ID string `json:"id"`
+				} `json:"chargers"`
+			} `json:"circuits"`
+		}
+		if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/sites/%d?detailed=true", s.ID), nil, &site); err != nil {
+			return CircuitRef{}, err
+		}
+		for _, ci := range site.Circuits {
+			for _, ch := range ci.Chargers {
+				if strings.EqualFold(ch.ID, chargerID) {
+					return CircuitRef{SiteID: site.ID, CircuitID: ci.ID}, nil
+				}
+			}
+		}
+	}
+	return CircuitRef{}, fmt.Errorf("Stromkreis der Wallbox %s nicht gefunden", chargerID)
+}
+
+// SetCircuitDynamicCurrent setzt die dynamische Stromkreis-Grenze je Phase
+// (A), gueltig bis zur naechsten Aenderung oder zum Neustart der Box.
+func (c *Client) SetCircuitDynamicCurrent(ctx context.Context, ref CircuitRef, p1, p2, p3 int) error {
+	body := map[string]int{"phase1": p1, "phase2": p2, "phase3": p3, "timeToLive": 0}
+	return c.doJSON(ctx, http.MethodPost, fmt.Sprintf("/sites/%d/circuits/%d/dynamicCurrent", ref.SiteID, ref.CircuitID), body, nil)
 }

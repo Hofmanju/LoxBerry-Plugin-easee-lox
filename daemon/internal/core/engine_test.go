@@ -139,8 +139,8 @@ func TestStaleGrid(t *testing.T) {
 
 func TestEngineDryRunSendsNothing(t *testing.T) {
 	e, p := testEngine(t)
-	calls := 0
-	e.SetActuator(func(_ context.Context, _ int) error { calls++; return nil })
+	fc := &fakeControl{}
+	e.SetControl(fc)
 	e.settings.Mode = config.ModeMax
 	now := time.Now()
 	e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: obsOpMode, Value: "2", Timestamp: now})
@@ -150,8 +150,8 @@ func TestEngineDryRunSendsNothing(t *testing.T) {
 	if v["control"] != "trockenlauf" || v["target_charge"] != "1" || v["target_current_a"] != "16" || v["target_phases"] != "3" {
 		t.Fatalf("Trockenlauf-Werte: %v", v)
 	}
-	if calls != 0 {
-		t.Fatalf("Trockenlauf hat %d mal gesendet", calls)
+	if fc.calls != 0 {
+		t.Fatalf("Trockenlauf hat %d mal gesendet", fc.calls)
 	}
 	log, _ := os.ReadFile(p.Decisions)
 	if !strings.Contains(string(log), "Trockenlauf: würde senden: Ladestrom 16 A auf 3 Phase(n)") {
@@ -163,7 +163,40 @@ func TestEngineDryRunSendsNothing(t *testing.T) {
 	e.sent = sentState{}
 	e.tick(now.Add(10 * time.Second))
 	e.tick(now.Add(20 * time.Second))
-	if calls != 1 {
-		t.Fatalf("live: %d Sendungen, erwartet 1", calls)
+	if fc.calls != 1 {
+		t.Fatalf("live: %d Sendungen, erwartet 1", fc.calls)
+	}
+}
+
+type fakeControl struct {
+	calls   int
+	circuit [][3]int
+}
+
+func (f *fakeControl) SetChargerCurrent(_ context.Context, _ int) error { f.calls++; return nil }
+func (f *fakeControl) SetCircuitCurrent(_ context.Context, p1, p2, p3 int) error {
+	f.circuit = append(f.circuit, [3]int{p1, p2, p3})
+	return nil
+}
+
+func TestPhaseTest(t *testing.T) {
+	e, p := testEngine(t)
+	fc := &fakeControl{}
+	e.SetControl(fc)
+	now := time.Now()
+	for id, v := range map[int]string{obsDynCircuitP1: "40", obsDynCircuitP2: "40", obsDynCircuitP3: "40"} {
+		e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: id, Value: v, Timestamp: now})
+	}
+	e.runPhaseTest("phases:1")
+	e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: obsDynCircuitP2, Value: "0", Timestamp: now})
+	e.runPhaseTest("phases:3")
+	e.runPhaseTest("current:6")
+	e.runPhaseTest("current:99")
+	if len(fc.circuit) != 2 || fc.circuit[0] != [3]int{16, 0, 0} || fc.circuit[1] != [3]int{40, 40, 40} || fc.calls != 1 {
+		t.Fatalf("Befehle: %+v calls=%d", fc.circuit, fc.calls)
+	}
+	log, _ := os.ReadFile(p.Decisions)
+	if !strings.Contains(string(log), "Phasentest: gesendet Stromkreis 16/0/0 A") || !strings.Contains(string(log), "unbekannter Befehl") {
+		t.Errorf("Protokoll: %s", log)
 	}
 }

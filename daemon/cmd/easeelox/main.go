@@ -21,6 +21,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -137,12 +138,8 @@ func runEasee(ctx context.Context, cfg *config.Config, eng *core.Engine, logLeve
 	eng.SetEaseeState("angemeldet, verbinde SignalR")
 	go auth.RunBackgroundRefresh(ctx)
 
-	// Ladestrom fuer den Regler (nur im Live-Betrieb benutzt). 0 A pausiert.
-	client := easee.NewClient(auth)
-	chargerID := cfg.Easee.ChargerID
-	eng.SetActuator(func(ctx context.Context, amps int) error {
-		return client.SetDynamicCurrent(ctx, chargerID, amps)
-	})
+	// Befehle an die Box: Regler (live) und Phasentest.
+	eng.SetControl(&boxControl{client: easee.NewClient(auth), chargerID: cfg.Easee.ChargerID})
 
 	hub := easee.NewHub(auth, []string{cfg.Easee.ChargerID}, eng.HandleObservation, logLevel)
 	hub.OnState = eng.HandleSignalRState
@@ -182,4 +179,31 @@ func loginWithBackoff(ctx context.Context, auth *easee.Auth, eng *core.Engine) e
 		case <-time.After(wait):
 		}
 	}
+}
+
+// boxControl schickt Befehle an die Wallbox. Den Stromkreis sucht es beim
+// ersten Phasenbefehl und merkt ihn sich.
+type boxControl struct {
+	client    *easee.Client
+	chargerID string
+	mu        sync.Mutex
+	circuit   *easee.CircuitRef
+}
+
+func (b *boxControl) SetChargerCurrent(ctx context.Context, amps int) error {
+	return b.client.SetDynamicCurrent(ctx, b.chargerID, amps)
+}
+
+func (b *boxControl) SetCircuitCurrent(ctx context.Context, p1, p2, p3 int) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.circuit == nil {
+		ref, err := b.client.FindCircuit(ctx, b.chargerID)
+		if err != nil {
+			return err
+		}
+		log.Printf("easee: Wallbox haengt an Standort %d, Stromkreis %d", ref.SiteID, ref.CircuitID)
+		b.circuit = &ref
+	}
+	return b.client.SetCircuitDynamicCurrent(ctx, *b.circuit, p1, p2, p3)
 }
