@@ -32,6 +32,7 @@ type regInput struct {
 	SurplusValid bool
 	Surplus      float64 // gemittelter Ueberschuss in W (inkl. aktueller Ladeleistung)
 	BoxPhases    int     // von der Box gemeldet, 0 = unbekannt
+	BoxMaxA      int     // Maximalstrom der Box (Observation 47), 0 = unbekannt
 	// CanSwitch: Phasenwechsel moeglich. Im Live-Betrieb erst nach dem
 	// Phasentest; im Trockenlauf wird er simuliert.
 	CanSwitch bool
@@ -40,6 +41,8 @@ type regInput struct {
 type regulator struct {
 	ctl config.ControlConfig
 	ch  config.ChargingConfig
+
+	boxMax int // aus regInput, begrenzt maxCurrent
 
 	active   bool // Auto war angesteckt, Zustand gueltig
 	charging bool
@@ -73,10 +76,14 @@ func held(cond bool, since *time.Time, now time.Time, d time.Duration) bool {
 }
 
 func (r *regulator) maxCurrent(p int) int {
+	m := r.ch.MaxCurrent3P
 	if p == 1 {
-		return r.ch.MaxCurrent1P
+		m = r.ch.MaxCurrent1P
 	}
-	return r.ch.MaxCurrent3P
+	if r.boxMax >= r.ch.MinCurrent && r.boxMax < m {
+		m = r.boxMax // mehr laesst die Box ohnehin nicht zu
+	}
+	return m
 }
 
 // wattsFor: Leistung bei a Ampere auf p Phasen.
@@ -129,6 +136,7 @@ func (r *regulator) SwitchesToday(now time.Time) int {
 // step rechnet einen Takt. events sind Zeilen fuer das Protokoll.
 func (r *regulator) step(in regInput) (Target, []string) {
 	var ev []string
+	r.boxMax = in.BoxMaxA
 	if !in.CarConnected {
 		if r.active {
 			r.reset()

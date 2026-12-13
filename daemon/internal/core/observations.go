@@ -185,8 +185,10 @@ var observationNames = map[int]string{
 }
 
 // sensitiveObservations werden auch bei eingeschalteten Rohwerten nie
-// publiziert: WLAN-Name, RFID-/Ausweis-Token, SIM-ICCID, MAC-Adressen.
-var sensitiveObservations = map[int]bool{36: true, 69: true, 81: true, 108: true, 128: true, 241: true}
+// publiziert und nicht in live.json geschrieben: WLAN-Name, RFID-/Ausweis-
+// Token, SIM-ICCID, MAC-Adressen, Standort mit Name und Telefon (20), IP (134),
+// sichtbare WLANs (140) und Ladevorgaenge mit Ausweis-Token (129, 223).
+var sensitiveObservations = map[int]bool{20: true, 36: true, 69: true, 81: true, 108: true, 128: true, 129: true, 134: true, 140: true, 223: true, 241: true}
 
 // Observation-IDs, die der Dienst selbst auswertet.
 const (

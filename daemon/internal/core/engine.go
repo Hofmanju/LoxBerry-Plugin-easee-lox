@@ -486,7 +486,7 @@ func (e *Engine) tick(now time.Time) {
 		WallboxW: e.powerW,
 		ReserveW: float64(e.cfg.Charging.ReserveW),
 	}
-	if e.batPower.fresh(now, stale) {
+	if e.batPower.fresh(now, socStale(stale)) {
 		in.BatteryW, in.BatteryValid = e.batPower.v, true
 	}
 	if e.batSoC.fresh(now, socStale(stale)) {
@@ -591,6 +591,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, *int) {
 		SurplusValid: e.surplusValid,
 		Surplus:      e.surplusAvg,
 		BoxPhases:    e.phasesLocked(),
+		BoxMaxA:      int(e.maxCurrent),
 		// Live erst nach dem Phasentest; im Trockenlauf simuliert.
 		CanSwitch: mode == "dry",
 	}
@@ -788,7 +789,7 @@ func (e *Engine) stateValues() map[string]string {
 	if e.batSoC.fresh(now, socStale(stale)) {
 		v["battery_soc"] = ftoa(e.batSoC.v, 0)
 	}
-	if e.batPower.fresh(now, stale) {
+	if e.batPower.fresh(now, socStale(stale)) {
 		v["battery_w"] = ftoa(math.Round(e.batPower.v), 0)
 	}
 	if !e.carSoC.t.IsZero() && e.carSoC.err == "" {
@@ -877,8 +878,9 @@ type liveRaw struct {
 	Time  time.Time `json:"time"`
 }
 
-// socStale: Ladezustaende aendern sich langsam und werden oft nur bei
-// Aenderung gesendet, deshalb gelten sie mindestens 30 Minuten.
+// socStale: Ladezustaende und die Batterieleistung werden oft nur bei
+// Aenderung gesendet (SMASHM: 0 W in Ruhe kommt nur einmal), deshalb gelten
+// sie mindestens 30 Minuten.
 func socStale(stale time.Duration) time.Duration {
 	if stale < 30*time.Minute {
 		return 30 * time.Minute
@@ -935,7 +937,7 @@ func (e *Engine) writeLive(now time.Time) {
 		Sources: map[string]liveSource{
 			"grid_power":    src(e.sourceTopic(s.GridPower, "in/grid_w"), e.grid),
 			"battery_soc":   srcAge(e.sourceTopic(s.BatterySoC, "in/battery_soc"), e.batSoC, socStale(stale)),
-			"battery_power": src(e.sourceTopic(s.BatteryPower, "in/battery_w"), e.batPower),
+			"battery_power": srcAge(e.sourceTopic(s.BatteryPower, "in/battery_w"), e.batPower, socStale(stale)),
 			"car_soc":       srcAge(carTopic, e.carSoC, socStale(stale)),
 			"surplus":       src(e.topic("in/surplus_w"), e.loxSurplus),
 		},

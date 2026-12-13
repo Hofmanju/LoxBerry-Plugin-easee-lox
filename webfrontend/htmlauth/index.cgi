@@ -506,7 +506,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.0';
+const UI_BUILD = '0.3.1';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -527,7 +527,7 @@ const SOURCES = [
   {key: 'battery_soc', lox: 'in/battery_soc', title: 'Batterie-SoC (BYD)', unit: '%',
    help: 'Ladezustand der Hausbatterie in % (0–100). Viele Systeme senden ihn nur bei Änderung, deshalb gilt er bis zu 30 Minuten. Ohne diesen Wert gilt der Batterievorrang immer als aktiv.'},
   {key: 'battery_power', lox: 'in/battery_w', title: 'Batterieleistung (BYD)', unit: 'W',
-   help: 'Nach Umrechnung muss gelten: Laden positiv, Entladen negativ.'},
+   help: 'Nach Umrechnung muss gelten: Laden positiv, Entladen negativ. Wird oft nur bei Änderung gesendet, deshalb gilt der letzte Wert bis zu 30 Minuten.'},
   {key: 'car_soc', lox: '', title: 'Auto-SoC aus eigenem Topic', unit: '%', need: 'car_topic',
    help: 'Ladezustand des Autos in % (0–100). Gilt bis zu 30 Minuten nach dem letzten Wert.'},
 ];
@@ -1057,6 +1057,7 @@ function applyHelp() {
   applyHelp();
   await loadConfig();
   if (location.hash.length > 1) showPage(location.hash.slice(1));
+  window.addEventListener('hashchange', () => { if (location.hash.length > 1) showPage(location.hash.slice(1)); });
   await pollLive();
   setInterval(pollLive, 5000);
   setInterval(() => { if (byId('page-log').classList.contains('active')) pollLogs(); }, 5000);

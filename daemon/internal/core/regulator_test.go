@@ -141,3 +141,11 @@ func TestRegNoSwitchLive(t *testing.T) {
 		t.Fatalf("ohne Phasenwechsel bleibt 3, 2 kW reicht nicht: %+v", tg)
 	}
 }
+
+func TestRegBoxMax(t *testing.T) {
+	s := newSim(t, config.ModeMax)
+	s.in.BoxMaxA = 15
+	if tg := s.run(0, 10*time.Second); tg.Current != 15 {
+		t.Fatalf("Box erlaubt nur 15 A: %+v", tg)
+	}
+}
