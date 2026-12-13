@@ -31,7 +31,7 @@ func newSim(t *testing.T, mode int) *sim {
 func (s *sim) run(w float64, d time.Duration) Target {
 	var tg Target
 	for end := s.now.Add(d); !s.now.After(end); s.now = s.now.Add(10 * time.Second) {
-		s.in.Now, s.in.Surplus = s.now, w
+		s.in.Now, s.in.Surplus, s.in.SurplusNow = s.now, w, w
 		var ev []string
 		tg, ev = s.r.step(s.in)
 		s.log = append(s.log, ev...)
@@ -215,5 +215,20 @@ func TestRegRestartDuring1Phase(t *testing.T) {
 	s.in.BoxPhases, s.in.BoxCharging = 1, true
 	if tg := s.run(8000, 30*time.Minute); tg.Phases != 1 || tg.Current != 16 {
 		t.Fatalf("nach Neustart 1-phasig bleiben: %+v", tg)
+	}
+}
+
+func TestRegFastDecrease(t *testing.T) {
+	s := newSim(t, config.ModeMin)
+	s.in.BoxPhases, s.in.PhaseSetting = 3, 3
+	s.run(9000, time.Minute) // 13 A
+	s.in.Now, s.in.Surplus, s.in.SurplusNow = s.now, 9000, 5000
+	tg, _ := s.r.step(s.in)
+	if tg.Current != 7 {
+		t.Fatalf("sofort auf den aktuellen Wert absenken: %+v", tg)
+	}
+	s.in.Surplus, s.in.SurplusNow = 5000, 9000
+	if tg, _ := s.r.step(s.in); tg.Current != 7 {
+		t.Fatalf("erhoehen nur ueber den Mittelwert: %+v", tg)
 	}
 }

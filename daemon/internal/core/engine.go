@@ -645,6 +645,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		CarConnected: connected,
 		SurplusValid: e.surplusValid,
 		Surplus:      e.surplusAvg,
+		SurplusNow:   e.surplusNow,
 		BoxPhases:    e.phasesLocked(),
 		BoxMaxA:      int(e.maxCurrent),
 		BoxCharging:  boxCharging,
@@ -923,6 +924,8 @@ func (e *Engine) stateValues() map[string]string {
 	if e.opModeKnown {
 		v["car_connected"] = btoa(carConnected(e.opMode))
 		v["power_w"] = ftoa(math.Round(e.powerW), 0)
+		v["power_kw"] = ftoa(e.powerW/1000, 3) // fuer den Loxone-Wallbox-Baustein
+		v["op_mode"] = itoa(e.opMode)          // Easee-Betriebszustand 1-6 wie bisher easee_home
 		v["current_a"] = ftoa(e.dynCurrent, 0)
 		v["phases"] = itoa(e.phasesLocked())
 		v["session_kwh"] = ftoa(e.sessionKWh, 2)

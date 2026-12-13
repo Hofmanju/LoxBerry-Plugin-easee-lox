@@ -31,6 +31,7 @@ type regInput struct {
 	CarConnected bool
 	SurplusValid bool
 	Surplus      float64 // gemittelter Ueberschuss in W (inkl. aktueller Ladeleistung)
+	SurplusNow   float64 // aktueller Wert; faellt er unter den Mittelwert, wird sofort abgesenkt
 	BoxPhases    int     // von der Box gemeldet, 0 = unbekannt
 	BoxMaxA      int     // Maximalstrom der Box (Observation 47), 0 = unbekannt
 	BoxCharging  bool    // Box meldet "laedt" (opMode 3)
@@ -262,7 +263,13 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 
 	p := r.phases
 	maxA := r.maxCurrent(p)
-	pvA := r.ampsFor(surplus, p)
+	// Absenken schnell: der kleinere Wert aus Mittel und aktuellem Wert
+	// bestimmt den Strom. Erhoehen nur ueber den Mittelwert.
+	pvW := surplus
+	if in.SurplusValid && in.SurplusNow < pvW {
+		pvW = in.SurplusNow
+	}
+	pvA := r.ampsFor(pvW, p)
 
 	if in.Mode == config.ModeMin {
 		r.charging = true

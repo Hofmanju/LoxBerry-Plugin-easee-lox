@@ -106,7 +106,7 @@ Vom Plugin (alle retained, Klartext):
 
 `state/mode`, `state/mode_name`, `state/status`, `state/status_code`
 (0 kein Auto, 1 wartet, 2 lädt PV, 3 lädt Netz, 4 pausiert, 5 Phasenwechsel,
-6 fertig, 9 Fehler), `state/power_w`, `state/current_a`, `state/phases`,
+6 fertig, 9 Fehler), `state/power_w`, `state/power_kw` (für den Loxone-Wallbox-Baustein), `state/op_mode` (Easee-Betriebszustand 1 kein Auto, 2 wartet, 3 lädt, 4 fertig, 5 Fehler, 6 bereit), `state/current_a`, `state/phases`,
 `state/surplus_w` (gemittelt), `state/surplus_now_w`, `state/battery_share_w`,
 `state/session_kwh`, `state/session_pv_share`, `state/total_kwh`,
 `state/car_connected`, `state/car_soc`, `state/grid_w`, `state/battery_soc`,
