@@ -995,6 +995,9 @@ func (e *Engine) publish(suffix, val string) {
 func (e *Engine) publishHeartbeat() {
 	if e.client != nil && e.client.IsConnected() {
 		e.client.Publish(e.topic("bridge/heartbeat"), 0, false, strconv.FormatInt(time.Now().Unix(), 10))
+		// Status jede Minute bestaetigen: Loxone startet nach dem Laden der
+		// Config mit 0 (= offline) und meldet sonst faelschlich einen Ausfall.
+		e.client.Publish(e.topic("bridge/status"), 1, true, "online")
 	}
 }
 
