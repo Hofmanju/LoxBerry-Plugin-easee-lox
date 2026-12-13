@@ -105,6 +105,10 @@ type ControlConfig struct {
 	// PhaseSwitchMethod: "circuit" (dynamische Stromkreis-Grenzen) oder
 	// "phase_mode" (Rueckfallweg). Wird in Schritt 3 festgelegt.
 	PhaseSwitchMethod string `json:"phase_switch_method"`
+	// StartBoostS: Jede Ladung startet mit vollem Strom, bis das Auto
+	// 30 s laedt, laengstens so viele Sekunden (0 = aus). Der Skoda
+	// startet mit 6 A oft sehr langsam.
+	StartBoostS int `json:"start_boost_s"`
 }
 
 type Config struct {
@@ -135,7 +139,7 @@ func Defaults() Config {
 			StartDelayS: 180, StopDelayS: 300, RestartLockS: 300,
 			To3PhaseW: 4400, To3PhaseDelayS: 600, To1PhaseW: 4000, To1PhaseDelayS: 300,
 			PhaseSwitchLockS: 900, PhaseSwitchMaxDay: 6, PhaseSwitchPauseS: 60,
-			PhaseSwitchMethod: "circuit",
+			PhaseSwitchMethod: "circuit", StartBoostS: 180,
 		},
 	}
 }
@@ -239,6 +243,9 @@ func (c *Config) normalize() {
 	case "off", "dry", "live":
 	default:
 		c.Control.Mode = "dry"
+	}
+	if c.Control.StartBoostS < 0 || c.Control.StartBoostS > 900 {
+		c.Control.StartBoostS = d.Control.StartBoostS
 	}
 	if c.Control.PhaseSwitchMethod != "phase_mode" {
 		c.Control.PhaseSwitchMethod = "circuit"

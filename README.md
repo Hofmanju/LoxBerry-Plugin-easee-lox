@@ -13,8 +13,19 @@ Wallbox**. Die bisherige Loxone-Logik läuft unverändert weiter.
 
 Betriebsart (Seite Regelung, `control.mode`): `dry` Trockenlauf, `live` steuert
 den Ladestrom über `set_dynamic_charger_current` (0 A = Pause), `off` nur lesen.
-Phasenwechsel werden im Trockenlauf simuliert und im aktiven Betrieb erst nach
-dem Phasentest freigegeben.
+
+Regeln aus dem Phasentest (13.12.2026, ab 0.3.3):
+
+- **Startschub:** Jede Ladung beginnt mit vollem Strom, bis das Auto 30 s
+  lädt (höchstens `control.start_boost_s`, Standard 180 s), dann regelt der
+  Regler herunter. Neue Sitzungen starten 3-phasig.
+- **Phasen:** Wechsel über die Stromkreis-Grenzen (`dynamicCurrent` des
+  Stromkreises, Box auf Phasenmodus „automatisch“). 3 → 1 geht während des
+  Ladens (~5 min). Zurück auf 3 Phasen erst in einer neuen Sitzung
+  (Abstecken); beim Abstecken werden die alten Grenzen wiederhergestellt.
+- **Nach einer Pause** wartet die Box auf Start. Der Regler sendet dann einen
+  Startbefehl, aber nur, wenn in der Sitzung schon geladen wurde (höchstens
+  3 mal, alle 2 min). Die Freischaltung per Karte bleibt beim Nutzer.
 
 Grundlage ist [EaseeMQTT v0.1.12](https://github.com/Holzmusik/LoxBerry-Plugin-EaseeMQTT)
 (MIT). Herkunft der Teile: siehe `THIRD-PARTY-NOTICES.md`.
@@ -130,8 +141,8 @@ Ein Tag `v<version>` baut über GitHub Actions ein Release mit dem ZIP.
 
 1. ✓ Konzept freigeben, Repo anlegen
 2. ✓ Grundgerüst, Quellen-Seite, Live-Werte (dieser Stand)
-3. Phasenumschaltung von Hand testen (Stromkreis-Grenzen, Rückfall phaseMode)
-4. Regler im Trockenlauf: rechnet und protokolliert, sendet nichts
+3. ✓ Phasenumschaltung von Hand testen (Stromkreis-Grenzen)
+4. ✓ Regler im Trockenlauf: rechnet und protokolliert, sendet nichts
 5. Regler scharf schalten (PV-Überschuss, Min. Ladeleistung)
 6. Auto-SoC einbinden
 7. Loxone umbauen, easee_home und EaseeMQTT deinstallieren

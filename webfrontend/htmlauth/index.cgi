@@ -364,7 +364,7 @@ print <<'HTML';
           <option value="live">Aktiv: steuert die Wallbox (Ladestrom)</option>
           <option value="off">Aus: nur Werte lesen</option>
         </select></div>
-      <div class="hint">Im Trockenlauf siehst du in der Übersicht und im Protokoll, was der Regler tun würde. Die bisherige Steuerung (z. B. Loxone über easee_home) bleibt dabei unberührt. Phasenwechsel werden im Trockenlauf nur simuliert, im aktiven Betrieb erst nach dem Phasentest freigegeben.</div>
+      <div class="hint">Im Trockenlauf siehst du in der Übersicht und im Protokoll, was der Regler tun würde. Die bisherige Steuerung (z. B. Loxone über easee_home) bleibt dabei unberührt. Phasenwechsel laufen im aktiven Betrieb über die Stromkreis-Grenzen (Phasenmodus der Box auf „automatisch“). 3 → 1 Phase klappt während des Ladens, zurück auf 3 Phasen erst nach dem Abstecken. Beim Abstecken gibt der Regler den Stromkreis wieder für 3 Phasen frei.</div>
     </div>
 
     <div class="card">
@@ -424,6 +424,9 @@ print <<'HTML';
         <div class="field"><label>Start nach Überschuss für (s)</label><input type="number" data-path="control.start_delay_s" data-role="none"></div>
         <div class="field"><label>Pause nach Unterschreitung für (s)</label><input type="number" data-path="control.stop_delay_s" data-role="none"></div>
         <div class="field"><label>Neustart frühestens nach (s)</label><input type="number" data-path="control.restart_lock_s" data-role="none"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Startschub höchstens (s)</label><input type="number" data-path="control.start_boost_s" data-role="none" min="0" max="900"></div>
       </div>
     </div>
     <div class="card">
@@ -526,7 +529,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.2';
+const UI_BUILD = '0.3.3';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -974,7 +977,7 @@ function applyControl(l, st) {
   byId('reg-sent-s').textContent = sent.error ? 'Fehler: ' + sent.error
     : (sent.known && sent.at ? 'um ' + new Date(sent.at).toLocaleTimeString('de-DE') : '') + (sent.pending ? ' · höherer Wert wartet auf Sendeabstand' : '');
   byId('reg-switches').textContent = st.phase_switches_today || '0';
-  byId('reg-switches-s').textContent = dry ? 'simuliert' : (live ? 'erst nach Phasentest' : '');
+  byId('reg-switches-s').textContent = dry ? 'simuliert' : (live ? 'über Stromkreis' : '');
 }
 function renderRaw(raw) {
   byId('raw-tbody').innerHTML = raw.map(o => '<tr><td class="mono">' + o.id + '</td><td>' + esc(o.name) + '</td><td class="mono">' + esc(o.value) +
@@ -1065,6 +1068,7 @@ const HELP = {
   'control.send_interval_s': {t: 'Ein höherer Ladestrom wird höchstens so oft an Easee geschickt (Schutz vor Sperre durch Easee). Ein niedrigerer geht immer sofort raus.'},
   'control.start_delay_s': {label: 'Laden starten, wenn genug Überschuss so lange anliegt (s)', t: '„Genug“ heißt: reicht für den Mindeststrom 1-phasig (ca. 1,4 kW). 180 s = 3 min.'},
   'control.stop_delay_s': {label: 'Laden pausieren, wenn Überschuss so lange fehlt (s)', t: 'Nur im Modus PV-Überschuss. Bei „Min. Ladeleistung“ lädt es mit Mindeststrom weiter. 300 s = 5 min.'},
+  'control.start_boost_s': {label: 'Startschub: jede Ladung mit vollem Strom beginnen, höchstens (s)', t: 'Der Skoda startet mit 6 A oft sehr langsam, mit vollem Strom sofort. Der Regler schickt deshalb beim Start den Höchststrom, bis das Auto 30 s lädt, und regelt dann herunter. 0 = aus. 180 s = 3 min.'},
   'control.restart_lock_s': {label: 'Nach einer Pause frühestens wieder starten nach (s)', t: 'Schützt Auto und Schütz vor ständigem Ein/Aus. 300 s = 5 min.'},
   'control.to_3phase_w': {label: 'Auf 3 Phasen wechseln ab Überschuss (W)', t: 'Standard 4.400 W = 3 × 6 A × 230 V (4.140 W) plus Reserve. Darunter reicht der Überschuss nicht für 3-phasiges Laden.'},
   'control.to_3phase_delay_s': {label: '… wenn der Überschuss so lange darüber liegt (s)', t: 'Der Überschuss muss diese Zeit am Stück über dem Wert links liegen. 600 s = 10 min. Verhindert Umschalten bei kurzer Sonne.'},

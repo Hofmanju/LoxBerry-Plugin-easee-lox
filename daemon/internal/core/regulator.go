@@ -33,6 +33,7 @@ type regInput struct {
 	Surplus      float64 // gemittelter Ueberschuss in W (inkl. aktueller Ladeleistung)
 	BoxPhases    int     // von der Box gemeldet, 0 = unbekannt
 	BoxMaxA      int     // Maximalstrom der Box (Observation 47), 0 = unbekannt
+	BoxCharging  bool    // Box meldet "laedt" (opMode 3)
 	// CanSwitch: Phasenwechsel moeglich. Im Live-Betrieb erst nach dem
 	// Phasentest; im Trockenlauf wird er simuliert.
 	CanSwitch bool
@@ -51,9 +52,15 @@ type regulator struct {
 	enoughSince, lackSince time.Time // Start/Pause im Modus PV
 	upSince, downSince     time.Time // Phasenwechsel
 	lastStop               time.Time
-	lastSwitch             time.Time
-	switchDay              string
-	switchesToday          int
+	// Startschub: Ladung beginnt mit vollem Strom (boostStart gesetzt),
+	// bis die Box 30 s laedt oder StartBoostS um ist.
+	boostStart, boostOK time.Time
+	// only1: in dieser Sitzung schon 1-phasig geladen. Zurueck auf
+	// 3 Phasen geht erst nach dem Abstecken (Phasentest 13.12.).
+	only1         bool
+	lastSwitch    time.Time
+	switchDay     string
+	switchesToday int
 }
 
 func newRegulator(ctl config.ControlConfig, ch config.ChargingConfig) *regulator {
@@ -120,6 +127,9 @@ func (r *regulator) switchAllowed(now time.Time) (bool, string) {
 
 func (r *regulator) doSwitch(now time.Time, to int) {
 	r.phases = to
+	if to == 1 {
+		r.only1 = true
+	}
 	r.lastSwitch = now
 	r.switchesToday++
 	r.upSince, r.downSince = time.Time{}, time.Time{}
@@ -133,8 +143,41 @@ func (r *regulator) SwitchesToday(now time.Time) int {
 	return r.switchesToday
 }
 
+// boostHold: so lange muss die Box laden, bis der Startschub endet.
+const boostHold = 30 * time.Second
+
 // step rechnet einen Takt. events sind Zeilen fuer das Protokoll.
 func (r *regulator) step(in regInput) (Target, []string) {
+	was := r.charging
+	t, ev := r.decide(in)
+	if !t.Charge {
+		r.boostStart, r.boostOK = time.Time{}, time.Time{}
+	} else {
+		if t.Phases == 1 && in.BoxCharging {
+			r.only1 = true
+		}
+		if !was && r.ctl.StartBoostS > 0 && !in.BoxCharging {
+			r.boostStart, r.boostOK = in.Now, time.Time{}
+		}
+		if !r.boostStart.IsZero() {
+			done := held(in.BoxCharging, &r.boostOK, in.Now, boostHold) ||
+				in.Now.Sub(r.boostStart) >= secs(r.ctl.StartBoostS)
+			if done {
+				r.boostStart, r.boostOK = time.Time{}, time.Time{}
+				ev = append(ev, "Startschub beendet, regle auf "+t.Reason)
+			} else if m := r.maxCurrent(t.Phases); t.Current < m {
+				t.Current = m
+				t.Reason = "Startschub mit vollem Strom, bis das Auto lädt (dann " + t.Reason + ")"
+			}
+		}
+	}
+	return t, ev
+}
+
+// Boosting meldet, ob gerade der Startschub laeuft.
+func (r *regulator) Boosting() bool { return !r.boostStart.IsZero() }
+
+func (r *regulator) decide(in regInput) (Target, []string) {
 	var ev []string
 	r.boxMax = in.BoxMaxA
 	if !in.CarConnected {
@@ -156,7 +199,7 @@ func (r *regulator) step(in regInput) (Target, []string) {
 
 	switch in.Mode {
 	case config.ModeMax:
-		if !fixed && r.phases != 3 && in.CanSwitch {
+		if !fixed && r.phases != 3 && in.CanSwitch && !r.only1 {
 			r.doSwitch(in.Now, 3)
 			ev = append(ev, "Max. Ladeleistung: auf 3 Phasen")
 		}
@@ -180,14 +223,19 @@ func (r *regulator) step(in regInput) (Target, []string) {
 		if !r.charging && in.Mode == config.ModePV {
 			// Vor dem Start einfach die passende Phasenzahl waehlen.
 			want := 1
-			if surplus >= float64(r.ctl.To3PhaseW) {
+			if surplus >= float64(r.ctl.To3PhaseW) && !r.only1 {
 				want = 3
 			}
 			r.phases = want
 			r.upSince, r.downSince = time.Time{}, time.Time{}
 		} else if r.phases == 1 {
 			r.downSince = time.Time{}
-			if held(surplus >= float64(r.ctl.To3PhaseW), &r.upSince, in.Now, secs(r.ctl.To3PhaseDelayS)) {
+			if r.only1 {
+				r.upSince = time.Time{}
+				if surplus >= float64(r.ctl.To3PhaseW) && reason == "" {
+					reason = "3 Phasen erst wieder nach dem Abstecken"
+				}
+			} else if held(surplus >= float64(r.ctl.To3PhaseW), &r.upSince, in.Now, secs(r.ctl.To3PhaseDelayS)) {
 				if ok, why := r.switchAllowed(in.Now); ok {
 					r.doSwitch(in.Now, 3)
 					ev = append(ev, fmt.Sprintf("Phasenwechsel 1 → 3 (Überschuss %.0f W ≥ %d W seit %d s)", surplus, r.ctl.To3PhaseW, r.ctl.To3PhaseDelayS))
@@ -279,6 +327,11 @@ func (r *regulator) step(in regInput) (Target, []string) {
 func (r *regulator) startPhases(in regInput) int {
 	if in.PhaseSetting == 1 || in.PhaseSetting == 3 {
 		return in.PhaseSetting
+	}
+	if in.CanSwitch {
+		// Neue Sitzung: die Box kann wieder 3 Phasen (Stromkreis wird beim
+		// Abstecken freigegeben). Mit 3 Phasen starten, dann herunterregeln.
+		return 3
 	}
 	if in.BoxPhases == 1 || in.BoxPhases == 3 {
 		return in.BoxPhases

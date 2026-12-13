@@ -194,6 +194,10 @@ func (b *boxControl) SetChargerCurrent(ctx context.Context, amps int) error {
 	return b.client.SetDynamicCurrent(ctx, b.chargerID, amps)
 }
 
+func (b *boxControl) StartCharging(ctx context.Context) error {
+	return b.client.StartCharging(ctx, b.chargerID)
+}
+
 func (b *boxControl) SetCircuitCurrent(ctx context.Context, p1, p2, p3 int) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()

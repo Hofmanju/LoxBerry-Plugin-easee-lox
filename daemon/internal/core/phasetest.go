@@ -56,20 +56,15 @@ func (e *Engine) runPhaseTest(cmd string) {
 			before := [3]int{int(e.circuitDyn[0]), int(e.circuitDyn[1]), int(e.circuitDyn[2])}
 			e.circuitBefore = &before
 		}
-		before := *e.circuitBefore
-		limit := e.cfg.Charging.MaxCurrent1P
+		c := e.circuitValuesLocked(n)
+		e.circuitPhases = n
 		e.mu.Unlock()
 		if n == 1 {
-			text = fmt.Sprintf("Stromkreis %d/0/0 A (1-phasig)", limit)
-			err = ctl.SetCircuitCurrent(ctx, limit, 0, 0)
+			text = fmt.Sprintf("Stromkreis %d/0/0 A (1-phasig)", c[0])
 		} else {
-			p := before
-			if p[0] <= 0 || p[1] <= 0 || p[2] <= 0 {
-				p = [3]int{limit, limit, limit}
-			}
-			text = fmt.Sprintf("Stromkreis %d/%d/%d A (3-phasig, wie vor dem Test)", p[0], p[1], p[2])
-			err = ctl.SetCircuitCurrent(ctx, p[0], p[1], p[2])
+			text = fmt.Sprintf("Stromkreis %d/%d/%d A (3-phasig, wie vor dem Test)", c[0], c[1], c[2])
 		}
+		err = ctl.SetCircuitCurrent(ctx, c[0], c[1], c[2])
 	default:
 		e.decision(fmt.Sprintf("Phasentest: unbekannter Befehl %q", cmd))
 		return

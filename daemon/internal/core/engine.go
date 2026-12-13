@@ -61,6 +61,14 @@ type sentState struct {
 type EaseeControl interface {
 	SetChargerCurrent(ctx context.Context, amps int) error
 	SetCircuitCurrent(ctx context.Context, p1, p2, p3 int) error
+	StartCharging(ctx context.Context) error
+}
+
+// actions: was ein Reglertakt an die Wallbox schicken will (nur live).
+type actions struct {
+	current *int
+	circuit *[3]int
+	start   bool
 }
 
 type Engine struct {
@@ -109,6 +117,13 @@ type Engine struct {
 	circuitBefore *[3]int    // Stromkreis-Grenzen vor dem ersten Phasentest
 	reasonNoCurr  int
 	outputCurrent float64
+
+	// Regler live: Stromkreis-Phasen (0 = unveraendert), Sitzung hat
+	// schon geladen (dann darf nach einer Pause Start gesendet werden).
+	circuitPhases  int
+	sessionCharged bool
+	lastKick       time.Time
+	kicks          int
 
 	client    mqtt.Client
 	mqttState string
@@ -568,7 +583,7 @@ func (e *Engine) tick(now time.Time) {
 	}
 	e.lastTick = now
 	first := e.batteryFirst
-	events, send := e.regulateLocked(now)
+	events, act := e.regulateLocked(now)
 	e.mu.Unlock()
 
 	if firstChanged {
@@ -585,9 +600,7 @@ func (e *Engine) tick(now time.Time) {
 	for _, ev := range events {
 		e.decision(prefix + ev)
 	}
-	if send != nil {
-		e.sendCurrent(now, *send)
-	}
+	e.execute(act)
 	e.publishAll()
 	e.writeLive(now)
 }
@@ -600,38 +613,94 @@ func (e *Engine) SetControl(c EaseeControl) {
 	e.mu.Unlock()
 }
 
-// regulateLocked rechnet den Regler und entscheidet, ob ein neuer Stromwert
-// rausgeht. Rueckgabe: Protokollzeilen und ggf. der zu sendende Wert.
-func (e *Engine) regulateLocked(now time.Time) ([]string, *int) {
+// regulateLocked rechnet den Regler und entscheidet, was an die Wallbox
+// geht. Rueckgabe: Protokollzeilen und die Befehle (nur live gefuellt).
+func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
+	var act actions
 	mode := e.cfg.Control.Mode
 	if mode == "off" {
 		e.target = Target{Reason: "Regler aus"}
-		return nil, nil
+		return nil, act
 	}
+	live := mode == "live"
+	verb := "würde senden"
+	if live {
+		verb = "sende"
+	}
+	connected := e.opModeKnown && carConnected(e.opMode)
+	boxCharging := e.opModeKnown && e.opMode == 3
+	// Phasenwechsel ueber die Stromkreis-Grenzen; live nur, wenn die Box
+	// auf "automatisch" steht (Phasentest 13.12. bestanden).
+	canSwitch := mode == "dry" ||
+		(live && e.cfg.Control.PhaseSwitchMethod == "circuit" && e.phaseMode == 2)
 	in := regInput{
 		Now:          now,
 		Mode:         e.settings.Mode,
 		MinCurrent:   e.settings.MinCurrent,
 		Manual:       e.settings.ManualCurrent,
 		PhaseSetting: e.settings.Phases,
-		CarConnected: e.opModeKnown && carConnected(e.opMode),
+		CarConnected: connected,
 		SurplusValid: e.surplusValid,
 		Surplus:      e.surplusAvg,
 		BoxPhases:    e.phasesLocked(),
 		BoxMaxA:      int(e.maxCurrent),
-		// Live erst nach dem Phasentest; im Trockenlauf simuliert.
-		CanSwitch: mode == "dry",
+		BoxCharging:  boxCharging,
+		CanSwitch:    canSwitch,
 	}
 	old := e.target
 	t, events := e.reg.step(in)
 	e.target = t
-	if !in.CarConnected {
+	if !connected {
 		e.sent = sentState{}
-		return events, nil
+		e.sessionCharged, e.kicks, e.lastKick = false, 0, time.Time{}
+		if e.circuitPhases == 1 {
+			// Fuer die naechste Sitzung wieder 3 Phasen freigeben.
+			c := e.circuitValuesLocked(3)
+			events = append(events, fmt.Sprintf("%s: Stromkreis %d/%d/%d A (Auto abgesteckt, wieder 3 Phasen frei)", verb, c[0], c[1], c[2]))
+			e.circuitPhases = 3
+			if live {
+				act.circuit = &c
+			}
+		}
+		return events, act
+	}
+	if boxCharging {
+		e.sessionCharged, e.kicks = true, 0
 	}
 	if old.Charge != t.Charge && t.Charge && len(events) == 0 {
 		events = append(events, "Laden: "+t.Reason)
 	}
+
+	// Phasen ueber den Stromkreis
+	if canSwitch && t.Charge {
+		cur := e.circuitPhases
+		if cur == 0 {
+			cur = 3
+		}
+		if t.Phases != cur {
+			if t.Phases == 1 && e.circuitBefore == nil && live {
+				before := [3]int{int(e.circuitDyn[0]), int(e.circuitDyn[1]), int(e.circuitDyn[2])}
+				e.circuitBefore = &before
+			}
+			c := e.circuitValuesLocked(t.Phases)
+			events = append(events, fmt.Sprintf("%s: Stromkreis %d/%d/%d A (%d-phasig)", verb, c[0], c[1], c[2], t.Phases))
+			e.circuitPhases = t.Phases
+			if live {
+				act.circuit = &c
+			}
+		}
+	}
+
+	// Nach einer Pause wartet die Box auf Start. Nur wenn in dieser
+	// Sitzung schon geladen wurde (Freischaltung per Karte bleibt beim Nutzer).
+	if t.Charge && e.opMode == 2 && e.sessionCharged && e.kicks < 3 &&
+		now.Sub(e.lastKick) >= 2*time.Minute {
+		e.kicks++
+		e.lastKick = now
+		events = append(events, verb+": Startbefehl (Box wartet nach Pause auf Start)")
+		act.start = live
+	}
+
 	want := 0
 	if t.Charge {
 		want = t.Current
@@ -642,39 +711,45 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, *int) {
 		// erster Wert, Absenken und Pause gehen sofort raus
 	case want == e.sent.Amps:
 		e.sent.Pending = false
-		return events, nil
-	case now.Sub(e.sent.At) < interval:
+		return events, act
+	case now.Sub(e.sent.At) < interval && !e.reg.Boosting():
 		e.sent.Pending = true
-		return events, nil
+		return events, act
 	}
 	prev := e.sent
 	e.sent = sentState{Known: true, Amps: want, Phases: t.Phases, At: now}
 	if !prev.Known || abs(want-prev.Amps) >= 2 || (want == 0) != (prev.Amps == 0) {
-		verb := "sende"
-		if mode == "dry" {
-			verb = "würde senden"
-		}
 		if want == 0 {
 			events = append(events, verb+": Ladestrom 0 A (Pause)")
 		} else {
 			events = append(events, fmt.Sprintf("%s: Ladestrom %d A auf %d Phase(n), %s", verb, want, t.Phases, t.Reason))
 		}
 	}
-	if mode != "live" {
-		return events, nil
+	if live {
+		act.current = &want
 	}
-	return events, &want
+	return events, act
 }
 
-func abs(i int) int {
-	if i < 0 {
-		return -i
+// circuitValuesLocked: Stromkreis-Grenzen fuer 1 oder 3 Phasen. 3 Phasen =
+// Werte vor dem ersten Umschalten, sonst die 1-phasige Grenze auf allen.
+func (e *Engine) circuitValuesLocked(n int) [3]int {
+	limit := e.cfg.Charging.MaxCurrent1P
+	if n == 1 {
+		return [3]int{limit, 0, 0}
 	}
-	return i
+	if b := e.circuitBefore; b != nil && b[0] > 0 && b[1] > 0 && b[2] > 0 {
+		return *b
+	}
+	return [3]int{limit, limit, limit}
 }
 
-// sendCurrent schickt den Ladestrom an Easee (nur live).
-func (e *Engine) sendCurrent(now time.Time, amps int) {
+// execute schickt die Befehle eines Takts: erst Stromkreis, dann
+// Ladestrom, dann Start.
+func (e *Engine) execute(a actions) {
+	if a.current == nil && a.circuit == nil && !a.start {
+		return
+	}
 	e.mu.Lock()
 	ctl := e.control
 	e.mu.Unlock()
@@ -685,15 +760,38 @@ func (e *Engine) sendCurrent(now time.Time, amps int) {
 		e.mu.Unlock()
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := ctl.SetChargerCurrent(ctx, amps); err != nil {
-		e.mu.Lock()
-		e.sent.Error = err.Error()
-		e.sent.Known = false // beim naechsten Takt erneut versuchen
-		e.mu.Unlock()
-		e.decision(fmt.Sprintf("Fehler beim Senden von %d A: %v", amps, err))
+	if c := a.circuit; c != nil {
+		if err := ctl.SetCircuitCurrent(ctx, c[0], c[1], c[2]); err != nil {
+			e.mu.Lock()
+			e.circuitPhases = 0 // naechster Takt versucht es erneut
+			e.mu.Unlock()
+			e.decision(fmt.Sprintf("Fehler beim Setzen des Stromkreises %d/%d/%d A: %v", c[0], c[1], c[2], err))
+		}
 	}
+	if a.current != nil {
+		amps := *a.current
+		if err := ctl.SetChargerCurrent(ctx, amps); err != nil {
+			e.mu.Lock()
+			e.sent.Error = err.Error()
+			e.sent.Known = false // beim naechsten Takt erneut versuchen
+			e.mu.Unlock()
+			e.decision(fmt.Sprintf("Fehler beim Senden von %d A: %v", amps, err))
+		}
+	}
+	if a.start {
+		if err := ctl.StartCharging(ctx); err != nil {
+			e.decision("Fehler beim Startbefehl: " + err.Error())
+		}
+	}
+}
+
+func abs(i int) int {
+	if i < 0 {
+		return -i
+	}
+	return i
 }
 
 // ── Ausgabe ─────────────────────────────────────────────────────────────

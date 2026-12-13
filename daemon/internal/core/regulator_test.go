@@ -10,6 +10,7 @@ import (
 
 func testReg() *regulator {
 	d := config.Defaults()
+	d.Control.StartBoostS = 0 // eigener Test
 	return newRegulator(d.Control, d.Charging)
 }
 
@@ -147,5 +148,64 @@ func TestRegBoxMax(t *testing.T) {
 	s.in.BoxMaxA = 15
 	if tg := s.run(0, 10*time.Second); tg.Current != 15 {
 		t.Fatalf("Box erlaubt nur 15 A: %+v", tg)
+	}
+}
+
+func TestRegStartBoost(t *testing.T) {
+	s := newSim(t, config.ModeMin)
+	s.r.ctl.StartBoostS = 180
+	s.in.BoxPhases = 3
+	tg := s.run(0, 0)
+	if tg.Current != 16 || !strings.Contains(tg.Reason, "Startschub") {
+		t.Fatalf("Start mit vollem Strom erwartet: %+v", tg)
+	}
+	// Auto laedt -> nach 30 s zurueck auf Mindeststrom
+	s.in.BoxCharging = true
+	if tg := s.run(0, 20*time.Second); tg.Current != 16 {
+		t.Fatalf("Startschub zu frueh beendet: %+v", tg)
+	}
+	if tg := s.run(0, 20*time.Second); tg.Current != 6 {
+		t.Fatalf("nach Startschub 6 A erwartet: %+v", tg)
+	}
+	// Auto laedt nie: Startschub endet nach StartBoostS
+	s2 := newSim(t, config.ModeManual)
+	s2.r.ctl.StartBoostS = 60
+	if tg := s2.run(0, 50*time.Second); tg.Current != 16 {
+		t.Fatalf("Startschub erwartet: %+v", tg)
+	}
+	if tg := s2.run(0, 20*time.Second); tg.Current != 10 {
+		t.Fatalf("Manuell 10 A nach Ablauf erwartet: %+v", tg)
+	}
+	// Box laedt schon (z. B. Neustart des Dienstes): kein Startschub
+	s3 := newSim(t, config.ModeMin)
+	s3.r.ctl.StartBoostS = 180
+	s3.in.BoxCharging = true
+	if tg := s3.run(0, 0); tg.Current != 6 {
+		t.Fatalf("kein Startschub bei laufender Ladung: %+v", tg)
+	}
+}
+
+func TestRegNoBackTo3InSession(t *testing.T) {
+	s := newSim(t, config.ModeMin)
+	s.in.BoxPhases = 3
+	s.in.BoxCharging = true
+	s.run(0, 10*time.Minute) // wenig Ueberschuss -> 3 -> 1
+	if s.r.phases != 1 || !s.r.only1 {
+		t.Fatalf("1 Phase erwartet, phases=%d only1=%v", s.r.phases, s.r.only1)
+	}
+	tg := s.run(8000, 60*time.Minute)
+	if tg.Phases != 1 || tg.Current != 16 || !strings.Contains(tg.Reason, "nach dem Abstecken") {
+		t.Fatalf("muss in der Sitzung 1-phasig bleiben: %+v", tg)
+	}
+	s.in.Mode = config.ModeMax
+	if tg := s.run(8000, 0); tg.Phases != 1 {
+		t.Fatalf("Max darf in der Sitzung nicht auf 3: %+v", tg)
+	}
+	// Abstecken, neu anstecken -> wieder 3 Phasen moeglich
+	s.in.CarConnected = false
+	s.run(0, 0)
+	s.in.CarConnected, s.in.BoxPhases = true, 3
+	if tg := s.run(8000, 0); tg.Phases != 3 {
+		t.Fatalf("neue Sitzung 3-phasig erwartet: %+v", tg)
 	}
 }

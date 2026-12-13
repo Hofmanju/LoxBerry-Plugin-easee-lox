@@ -170,9 +170,11 @@ func TestEngineDryRunSendsNothing(t *testing.T) {
 
 type fakeControl struct {
 	calls   int
+	starts  int
 	circuit [][3]int
 }
 
+func (f *fakeControl) StartCharging(_ context.Context) error            { f.starts++; return nil }
 func (f *fakeControl) SetChargerCurrent(_ context.Context, _ int) error { f.calls++; return nil }
 func (f *fakeControl) SetCircuitCurrent(_ context.Context, p1, p2, p3 int) error {
 	f.circuit = append(f.circuit, [3]int{p1, p2, p3})
@@ -197,6 +199,56 @@ func TestPhaseTest(t *testing.T) {
 	}
 	log, _ := os.ReadFile(p.Decisions)
 	if !strings.Contains(string(log), "Phasentest: gesendet Stromkreis 16/0/0 A") || !strings.Contains(string(log), "unbekannter Befehl") {
+		t.Errorf("Protokoll: %s", log)
+	}
+}
+
+func TestEngineLivePhasesAndStart(t *testing.T) {
+	e, p := testEngine(t)
+	fc := &fakeControl{}
+	e.SetControl(fc)
+	e.cfg.Control.Mode = "live"
+	e.cfg.Control.StartBoostS = 0
+	e.reg.ctl.StartBoostS = 0
+	e.settings.Mode = config.ModeMin
+	now := time.Now()
+	obs := func(id int, v string) {
+		e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: id, Value: v, Timestamp: now})
+	}
+	for id, v := range map[int]string{obsPhaseMode: "2", obsDynCircuitP1: "40", obsDynCircuitP2: "40", obsDynCircuitP3: "40", obsOpMode: "3"} {
+		obs(id, v)
+	}
+	grid := e.sourceHandler(&e.grid, e.cfg.Sources.GridPower)
+	for i := 0; i < 50; i++ { // kein Ueberschuss -> nach 5 min auf 1 Phase
+		now = now.Add(10 * time.Second)
+		grid(nil, fakeMsg{"smartmeter/grid", "500"})
+		e.tick(now)
+	}
+	if len(fc.circuit) != 1 || fc.circuit[0] != [3]int{16, 0, 0} {
+		t.Fatalf("Stromkreis 1-phasig erwartet: %+v", fc.circuit)
+	}
+	// Pause durch Dritte: Box wartet auf Start -> Startbefehl, hoechstens alle 2 min
+	obs(obsOpMode, "2")
+	now = now.Add(10 * time.Second)
+	e.tick(now)
+	e.tick(now.Add(30 * time.Second))
+	if fc.starts != 1 {
+		t.Fatalf("1 Startbefehl erwartet, %d", fc.starts)
+	}
+	// Abstecken -> Stromkreis wieder wie vorher
+	obs(obsOpMode, "1")
+	e.tick(now.Add(time.Minute))
+	if len(fc.circuit) != 2 || fc.circuit[1] != [3]int{40, 40, 40} {
+		t.Fatalf("Stromkreis 40/40/40 erwartet: %+v", fc.circuit)
+	}
+	// Neue Sitzung, Box wartet auf Freischaltung: kein Startbefehl
+	obs(obsOpMode, "2")
+	e.tick(now.Add(5 * time.Minute))
+	if fc.starts != 1 {
+		t.Fatalf("ohne vorheriges Laden kein Start: %d", fc.starts)
+	}
+	log, _ := os.ReadFile(p.Decisions)
+	if !strings.Contains(string(log), "sende: Startbefehl") {
 		t.Errorf("Protokoll: %s", log)
 	}
 }
