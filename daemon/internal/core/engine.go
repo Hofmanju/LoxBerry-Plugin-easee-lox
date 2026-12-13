@@ -656,6 +656,9 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	if !connected {
 		e.sent = sentState{}
 		e.sessionCharged, e.kicks, e.lastKick, e.waitingSince = false, 0, time.Time{}, time.Time{}
+		if c := e.circuitDyn; e.circuitPhases == 0 && c[0] > 0 && c[1] == 0 && c[2] == 0 {
+			e.circuitPhases = 1
+		}
 		if e.circuitPhases == 1 {
 			// Fuer die naechste Sitzung wieder 3 Phasen freigeben.
 			c := e.circuitValuesLocked(3)
@@ -678,7 +681,12 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	if canSwitch && t.Charge {
 		cur := e.circuitPhases
 		if cur == 0 {
+			// unbekannt (z. B. nach Neustart): aus den Stromkreis-Grenzen lesen
 			cur = 3
+			if c := e.circuitDyn; c[0] > 0 && c[1] == 0 && c[2] == 0 {
+				cur = 1
+				e.circuitPhases = 1
+			}
 		}
 		if t.Phases != cur {
 			if t.Phases == 1 && e.circuitBefore == nil && live {

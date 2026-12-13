@@ -209,3 +209,11 @@ func TestRegNoBackTo3InSession(t *testing.T) {
 		t.Fatalf("neue Sitzung 3-phasig erwartet: %+v", tg)
 	}
 }
+
+func TestRegRestartDuring1Phase(t *testing.T) {
+	s := newSim(t, config.ModeMax)
+	s.in.BoxPhases, s.in.BoxCharging = 1, true
+	if tg := s.run(8000, 30*time.Minute); tg.Phases != 1 || tg.Current != 16 {
+		t.Fatalf("nach Neustart 1-phasig bleiben: %+v", tg)
+	}
+}

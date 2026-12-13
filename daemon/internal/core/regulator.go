@@ -189,6 +189,10 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 	if !r.active {
 		r.active = true
 		r.phases = r.startPhases(in)
+		if in.BoxCharging && in.BoxPhases == 1 && in.PhaseSetting != 3 {
+			// Dienst mitten in einer 1-phasigen Ladung gestartet: dabei bleiben.
+			r.phases, r.only1 = 1, true
+		}
 	}
 
 	fixed := in.PhaseSetting == 1 || in.PhaseSetting == 3
