@@ -171,9 +171,11 @@ func TestEngineDryRunSendsNothing(t *testing.T) {
 type fakeControl struct {
 	calls   int
 	starts  int
+	resumes int
 	circuit [][3]int
 }
 
+func (f *fakeControl) ResumeCharging(_ context.Context) error           { f.resumes++; return nil }
 func (f *fakeControl) StartCharging(_ context.Context) error            { f.starts++; return nil }
 func (f *fakeControl) SetChargerCurrent(_ context.Context, _ int) error { f.calls++; return nil }
 func (f *fakeControl) SetCircuitCurrent(_ context.Context, p1, p2, p3 int) error {
@@ -227,28 +229,37 @@ func TestEngineLivePhasesAndStart(t *testing.T) {
 	if len(fc.circuit) != 1 || fc.circuit[0] != [3]int{16, 0, 0} {
 		t.Fatalf("Stromkreis 1-phasig erwartet: %+v", fc.circuit)
 	}
-	// Pause durch Dritte: Box wartet auf Start -> Startbefehl, hoechstens alle 2 min
+	// Pause: Box wartet auf Start -> nach 30 s Fortsetzen, 2 min spaeter Start
 	obs(obsOpMode, "2")
 	now = now.Add(10 * time.Second)
 	e.tick(now)
+	if fc.resumes != 0 {
+		t.Fatalf("zu frueh fortgesetzt")
+	}
 	e.tick(now.Add(30 * time.Second))
+	e.tick(now.Add(60 * time.Second))
+	if fc.resumes != 1 || fc.starts != 0 {
+		t.Fatalf("1 Fortsetzen erwartet: resumes=%d starts=%d", fc.resumes, fc.starts)
+	}
+	e.tick(now.Add(160 * time.Second))
 	if fc.starts != 1 {
-		t.Fatalf("1 Startbefehl erwartet, %d", fc.starts)
+		t.Fatalf("danach 1 Startbefehl erwartet, %d", fc.starts)
 	}
 	// Abstecken -> Stromkreis wieder wie vorher
 	obs(obsOpMode, "1")
-	e.tick(now.Add(time.Minute))
+	e.tick(now.Add(4 * time.Minute))
 	if len(fc.circuit) != 2 || fc.circuit[1] != [3]int{40, 40, 40} {
 		t.Fatalf("Stromkreis 40/40/40 erwartet: %+v", fc.circuit)
 	}
 	// Neue Sitzung, Box wartet auf Freischaltung: kein Startbefehl
 	obs(obsOpMode, "2")
-	e.tick(now.Add(5 * time.Minute))
-	if fc.starts != 1 {
+	e.tick(now.Add(8 * time.Minute))
+	e.tick(now.Add(9 * time.Minute))
+	if fc.starts != 1 || fc.resumes != 1 {
 		t.Fatalf("ohne vorheriges Laden kein Start: %d", fc.starts)
 	}
 	log, _ := os.ReadFile(p.Decisions)
-	if !strings.Contains(string(log), "sende: Startbefehl") {
+	if !strings.Contains(string(log), "sende: Fortsetzen") {
 		t.Errorf("Protokoll: %s", log)
 	}
 }

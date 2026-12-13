@@ -194,6 +194,10 @@ func (b *boxControl) SetChargerCurrent(ctx context.Context, amps int) error {
 	return b.client.SetDynamicCurrent(ctx, b.chargerID, amps)
 }
 
+func (b *boxControl) ResumeCharging(ctx context.Context) error {
+	return b.client.ResumeCharging(ctx, b.chargerID)
+}
+
 func (b *boxControl) StartCharging(ctx context.Context) error {
 	return b.client.StartCharging(ctx, b.chargerID)
 }

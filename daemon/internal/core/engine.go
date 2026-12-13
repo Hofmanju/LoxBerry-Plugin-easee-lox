@@ -62,13 +62,15 @@ type EaseeControl interface {
 	SetChargerCurrent(ctx context.Context, amps int) error
 	SetCircuitCurrent(ctx context.Context, p1, p2, p3 int) error
 	StartCharging(ctx context.Context) error
+	ResumeCharging(ctx context.Context) error
 }
 
 // actions: was ein Reglertakt an die Wallbox schicken will (nur live).
 type actions struct {
 	current *int
 	circuit *[3]int
-	start   bool
+	start   bool // Startbefehl
+	resume  bool // Fortsetzen-Befehl
 }
 
 type Engine struct {
@@ -124,6 +126,7 @@ type Engine struct {
 	sessionCharged bool
 	lastKick       time.Time
 	kicks          int
+	waitingSince   time.Time // Box wartet auf Start seit
 
 	client    mqtt.Client
 	mqttState string
@@ -652,7 +655,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	e.target = t
 	if !connected {
 		e.sent = sentState{}
-		e.sessionCharged, e.kicks, e.lastKick = false, 0, time.Time{}
+		e.sessionCharged, e.kicks, e.lastKick, e.waitingSince = false, 0, time.Time{}, time.Time{}
 		if e.circuitPhases == 1 {
 			// Fuer die naechste Sitzung wieder 3 Phasen freigeben.
 			c := e.circuitValuesLocked(3)
@@ -691,14 +694,28 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		}
 	}
 
-	// Nach einer Pause wartet die Box auf Start. Nur wenn in dieser
-	// Sitzung schon geladen wurde (Freischaltung per Karte bleibt beim Nutzer).
-	if t.Charge && e.opMode == 2 && e.sessionCharged && e.kicks < 3 &&
-		now.Sub(e.lastKick) >= 2*time.Minute {
+	// Nach einer Pause (oder einem Phasenwechsel) wartet die Box auf Start.
+	// Nur wenn in dieser Sitzung schon geladen wurde (Freischaltung per
+	// Karte bleibt beim Nutzer). Erst 30 s warten, dann abwechselnd
+	// Fortsetzen und Start, hoechstens 4 mal, alle 2 min.
+	if e.opMode == 2 {
+		if e.waitingSince.IsZero() {
+			e.waitingSince = now
+		}
+	} else {
+		e.waitingSince = time.Time{}
+	}
+	if t.Charge && e.opMode == 2 && e.sessionCharged && e.kicks < 4 &&
+		now.Sub(e.waitingSince) >= 30*time.Second && now.Sub(e.lastKick) >= 2*time.Minute {
 		e.kicks++
 		e.lastKick = now
-		events = append(events, verb+": Startbefehl (Box wartet nach Pause auf Start)")
-		act.start = live
+		if e.kicks%2 == 1 {
+			events = append(events, verb+": Fortsetzen (Box wartet auf Start)")
+			act.resume = live
+		} else {
+			events = append(events, verb+": Startbefehl (Box wartet auf Start)")
+			act.start = live
+		}
 	}
 
 	want := 0
@@ -747,7 +764,7 @@ func (e *Engine) circuitValuesLocked(n int) [3]int {
 // execute schickt die Befehle eines Takts: erst Stromkreis, dann
 // Ladestrom, dann Start.
 func (e *Engine) execute(a actions) {
-	if a.current == nil && a.circuit == nil && !a.start {
+	if a.current == nil && a.circuit == nil && !a.start && !a.resume {
 		return
 	}
 	e.mu.Lock()
@@ -778,6 +795,11 @@ func (e *Engine) execute(a actions) {
 			e.sent.Known = false // beim naechsten Takt erneut versuchen
 			e.mu.Unlock()
 			e.decision(fmt.Sprintf("Fehler beim Senden von %d A: %v", amps, err))
+		}
+	}
+	if a.resume {
+		if err := ctl.ResumeCharging(ctx); err != nil {
+			e.decision("Fehler beim Fortsetzen: " + err.Error())
 		}
 	}
 	if a.start {

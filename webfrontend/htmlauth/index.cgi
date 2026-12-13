@@ -529,7 +529,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.3';
+const UI_BUILD = '0.3.4';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -947,7 +947,7 @@ function applyBox(l) {
   byId('pt-power').textContent = b.power_w !== undefined ? fmt(b.power_w, 0, 'W') : '';
   byId('pt-currents').textContent = b.currents ? b.currents.map(a).join(' / ') + ' A' : '–';
   byId('pt-charger').textContent = b.charger_dynamic !== undefined ? a(b.charger_dynamic) + ' A' : '–';
-  byId('pt-reason').textContent = b.reason_no_current ? 'Grund ohne Strom: Code ' + b.reason_no_current : '';
+  byId('pt-reason').textContent = b.reason_no_current ? 'Strombegrenzung: ' + reasonText(b.reason_no_current) + ' (Code ' + b.reason_no_current + ')' : '';
   byId('pt-circuit').textContent = b.circuit_dynamic ? b.circuit_dynamic.map(a).join(' / ') + ' A' : '–';
   byId('pt-saved').textContent = b.circuit_saved ? 'vor dem Test: ' + b.circuit_saved.join(' / ') + ' A' : 'dynamische Grenzen';
 }
@@ -979,6 +979,20 @@ function applyControl(l, st) {
   byId('reg-switches').textContent = st.phase_switches_today || '0';
   byId('reg-switches-s').textContent = dry ? 'simuliert' : (live ? 'über Stromkreis' : '');
 }
+// Easee "reasonForNoCurrent" (Observation 96), Texte nach pyeasee.
+const REASON_NO_CURRENT = {
+  0: 'kein Grund, lädt oder ist bereit', 1: 'Höchstgrenze des Stromkreises zu niedrig', 2: 'dynamische Grenze des Stromkreises zu niedrig',
+  3: 'Offline-Grenze zu niedrig', 4: 'Absicherung des Stromkreises zu niedrig', 5: 'wartet in der Warteschlange', 6: 'wartet (voll)',
+  7: 'unzulässiger Netztyp', 8: 'keine Stromanforderung erhalten', 9: 'nicht mit Master verbunden', 10: 'Equalizer-Strom zu niedrig',
+  11: 'Phase nicht angeschlossen', 25: 'begrenzt durch Absicherung des Stromkreises', 26: 'begrenzt durch Höchstgrenze des Stromkreises',
+  27: 'begrenzt durch dynamische Grenze des Stromkreises', 28: 'begrenzt durch Equalizer', 29: 'begrenzt durch Lastverteilung',
+  30: 'begrenzt durch Offline-Einstellungen', 50: 'kein Auto angesteckt oder Auto fordert keinen Strom', 51: 'Max. Ladestrom der Box zu niedrig',
+  52: 'dynamischer Ladestrom der Box zu niedrig (Pause)', 53: 'Box deaktiviert', 54: 'wartet auf Zeitplan oder Freischaltung',
+  55: 'wartet auf Freischaltung', 56: 'Box im Fehlerzustand', 57: 'Auto verhält sich unregelmäßig', 75: 'begrenzt durch das Ladekabel',
+  76: 'begrenzt durch Zeitplan', 77: 'begrenzt durch Max. Ladestrom der Box', 78: 'begrenzt durch die Vorgabe des Reglers (dynamischer Ladestrom)',
+  79: 'Auto lädt nicht', 80: 'begrenzt durch lokale Einstellung', 81: 'begrenzt durch das Auto', 100: 'nicht definiert'
+};
+function reasonText(c) { return REASON_NO_CURRENT[c] || 'Code laut Easee'; }
 function renderRaw(raw) {
   byId('raw-tbody').innerHTML = raw.map(o => '<tr><td class="mono">' + o.id + '</td><td>' + esc(o.name) + '</td><td class="mono">' + esc(o.value) +
     '</td><td class="mono">' + new Date(o.time).toLocaleTimeString('de-DE') + '</td></tr>').join('');

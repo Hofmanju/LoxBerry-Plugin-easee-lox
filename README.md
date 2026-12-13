@@ -23,9 +23,10 @@ Regeln aus dem Phasentest (13.12.2026, ab 0.3.3):
   Stromkreises, Box auf Phasenmodus „automatisch“). 3 → 1 geht während des
   Ladens (~5 min). Zurück auf 3 Phasen erst in einer neuen Sitzung
   (Abstecken); beim Abstecken werden die alten Grenzen wiederhergestellt.
-- **Nach einer Pause** wartet die Box auf Start. Der Regler sendet dann einen
-  Startbefehl, aber nur, wenn in der Sitzung schon geladen wurde (höchstens
-  3 mal, alle 2 min). Die Freischaltung per Karte bleibt beim Nutzer.
+- **Nach einer Pause** (auch nach dem Wechsel auf 1 Phase) wartet die Box
+  auf Start. Der Regler sendet nach 30 s abwechselnd Fortsetzen und Start,
+  aber nur, wenn in der Sitzung schon geladen wurde (höchstens 4 mal, alle
+  2 min). Die Freischaltung per Karte bleibt beim Nutzer.
 
 Grundlage ist [EaseeMQTT v0.1.12](https://github.com/Holzmusik/LoxBerry-Plugin-EaseeMQTT)
 (MIT). Herkunft der Teile: siehe `THIRD-PARTY-NOTICES.md`.
