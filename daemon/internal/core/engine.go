@@ -204,6 +204,7 @@ func (e *Engine) subscribe(c mqtt.Client) {
 	sub(e.topic("set/mode"), e.setHandler("mode"))
 	sub(e.topic("set/min_current"), e.setHandler("min_current"))
 	sub(e.topic("set/manual_current"), e.setHandler("manual_current"))
+	sub(e.topic("set/manual_kw"), e.setHandler("manual_kw"))
 	sub(e.topic("set/battery_priority"), e.setHandler("battery_priority"))
 	sub(e.topic("set/battery_soc_threshold"), e.setHandler("battery_soc_threshold"))
 	sub(e.topic("set/phases"), e.setHandler("phases"))
@@ -309,6 +310,27 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			} else {
 				problem = fmt.Sprintf("erlaubt %d-%d A", ch.MinCurrent, ch.MaxCurrent3P)
 			}
+		case "manual_kw":
+			// Leistung aus dem Loxone-Wallbox-Baustein (kW) in Ampere
+			// umrechnen, mit der eingestellten Phasenzahl (automatisch = 3).
+			p := s.Phases
+			if p != 1 {
+				p = 3
+			}
+			a := int(math.Round(f * 1000 / float64(ch.Voltage*p)))
+			if f > 0 && a < ch.MinCurrent {
+				a = ch.MinCurrent
+			}
+			if a >= ch.MinCurrent && a <= 32 {
+				if p == 1 && a > ch.MaxCurrent1P {
+					a = ch.MaxCurrent1P
+				} else if p == 3 && a > ch.MaxCurrent3P {
+					a = ch.MaxCurrent3P
+				}
+				s.ManualCurrent = a
+			} else {
+				problem = "Leistung außerhalb des Bereichs"
+			}
 		case "battery_priority":
 			s.BatteryPriority = v != 0
 		case "battery_soc_threshold":
@@ -350,7 +372,7 @@ func settingText(name string, o, n Settings) string {
 		return fmt.Sprintf("Modus %s → %s", config.ModeNames[o.Mode], config.ModeNames[n.Mode])
 	case "min_current":
 		return fmt.Sprintf("Mindeststrom %d → %d A", o.MinCurrent, n.MinCurrent)
-	case "manual_current":
+	case "manual_current", "manual_kw":
 		return fmt.Sprintf("Strom Manuell %d → %d A", o.ManualCurrent, n.ManualCurrent)
 	case "battery_priority":
 		return fmt.Sprintf("Batterievorrang %s", onOff(n.BatteryPriority))

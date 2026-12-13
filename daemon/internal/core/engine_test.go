@@ -263,3 +263,19 @@ func TestEngineLivePhasesAndStart(t *testing.T) {
 		t.Errorf("Protokoll: %s", log)
 	}
 }
+
+func TestSetManualKW(t *testing.T) {
+	e, _ := testEngine(t)
+	e.setHandler("manual_kw")(nil, fakeMsg{"x", "4.2"})
+	if e.settings.ManualCurrent != 6 {
+		t.Fatalf("4,2 kW 3-phasig = 6 A, ist %d", e.settings.ManualCurrent)
+	}
+	e.setHandler("manual_kw")(nil, fakeMsg{"x", "8,3"})
+	if e.settings.ManualCurrent != 12 {
+		t.Fatalf("8,3 kW = 12 A, ist %d", e.settings.ManualCurrent)
+	}
+	e.setHandler("manual_kw")(nil, fakeMsg{"x", "22"})
+	if e.settings.ManualCurrent != 16 {
+		t.Fatalf("22 kW auf Maximum begrenzen, ist %d", e.settings.ManualCurrent)
+	}
+}

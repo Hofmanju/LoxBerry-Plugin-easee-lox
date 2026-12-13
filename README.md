@@ -67,7 +67,7 @@ markiert.
 | 1 | PV-Überschuss | Start nach `start_delay_s` mit genug Überschuss für 6 A, Pause nach `stop_delay_s` ohne, Neustart-Sperre `restart_lock_s` |
 | 2 | Min. Ladeleistung | immer Mindeststrom, Überschuss kommt dazu |
 | 3 | Max. Ladeleistung | volle Leistung, 3-phasig (außer Phasen fest 1) |
-| 4 | Manuell | fester Strom aus `set/manual_current` |
+| 4 | Manuell | fester Strom aus `set/manual_current` oder `set/manual_kw` |
 
 ## Überschuss
 
@@ -93,6 +93,7 @@ Von Loxone an das Plugin (retained empfohlen, die Loxone-Import-Seite nutzt `ret
 | `set/mode` | 1–4 |
 | `set/min_current` | Mindeststrom in A |
 | `set/manual_current` | Strom für Manuell in A |
+| `set/manual_kw` | Leistung für Manuell in kW (z. B. vom Loxone-Wallbox-Baustein, Ausgang „Limit“); wird mit der Phasenzahl in A umgerechnet |
 | `set/battery_priority` | 0/1 |
 | `set/battery_soc_threshold` | 80–100 |
 | `set/phases` | 0 = automatisch, 1, 3 |
