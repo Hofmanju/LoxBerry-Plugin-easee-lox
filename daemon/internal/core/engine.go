@@ -128,11 +128,12 @@ type Engine struct {
 	kicks          int
 	waitingSince   time.Time // Box wartet auf Start seit
 
-	client    mqtt.Client
-	mqttState string
-	published map[string]string
-	done      chan struct{}
-	closeOnce sync.Once
+	client          mqtt.Client
+	mqttState       string
+	published       map[string]string
+	lastFullPublish time.Time
+	done            chan struct{}
+	closeOnce       sync.Once
 }
 
 func New(cfg *config.Config, paths Paths) *Engine {
@@ -958,7 +959,18 @@ func (e *Engine) stateValues() map[string]string {
 }
 
 // publishAll sendet alle geaenderten Statuswerte (retained).
+// fullRepublish: so oft gehen alle Werte erneut raus, auch unveraendert.
+// Nach einem Neustart des Miniservers (Config laden) stehen die virtuellen
+// Eingaenge sonst auf 0, bis sich ein Wert aendert.
+const fullRepublish = time.Minute
+
 func (e *Engine) publishAll() {
+	e.mu.Lock()
+	if time.Since(e.lastFullPublish) >= fullRepublish {
+		e.published = map[string]string{}
+		e.lastFullPublish = time.Now()
+	}
+	e.mu.Unlock()
 	for k, val := range e.stateValues() {
 		e.publish("state/"+k, val)
 	}
