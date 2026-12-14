@@ -64,6 +64,9 @@ type regulator struct {
 	lastSwitch    time.Time
 	switchDay     string
 	switchesToday int
+	// lastMode: Modus im letzten Takt. Beim Wechsel in PV ohne Ueberschuss
+	// sofort pausieren (die Pausen-Verzoegerung ist fuer Wolken gedacht).
+	lastMode int
 }
 
 func newRegulator(ctl config.ControlConfig, ch config.ChargingConfig) *regulator {
@@ -198,6 +201,9 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 		}
 	}
 
+	modeChanged := r.lastMode != 0 && r.lastMode != in.Mode
+	r.lastMode = in.Mode
+
 	fixed := in.PhaseSetting == 1 || in.PhaseSetting == 3
 	if fixed && r.phases != in.PhaseSetting {
 		r.phases = in.PhaseSetting
@@ -320,11 +326,15 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 		}
 	} else {
 		r.enoughSince = time.Time{}
-		if held(!enough, &r.lackSince, in.Now, secs(r.ctl.StopDelayS)) {
+		if (modeChanged && !enough) || held(!enough, &r.lackSince, in.Now, secs(r.ctl.StopDelayS)) {
 			r.charging = false
 			r.lastStop = in.Now
 			r.lackSince = time.Time{}
-			ev = append(ev, fmt.Sprintf("Pause: Überschuss %.0f W seit %d s unter %.0f W", surplus, r.ctl.StopDelayS, need))
+			if modeChanged {
+				ev = append(ev, fmt.Sprintf("Pause: Wechsel auf PV-Überschuss, Überschuss %.0f W unter %.0f W", surplus, need))
+			} else {
+				ev = append(ev, fmt.Sprintf("Pause: Überschuss %.0f W seit %d s unter %.0f W", surplus, r.ctl.StopDelayS, need))
+			}
 			if reason == "" {
 				reason = "pausiert, zu wenig Überschuss"
 			}

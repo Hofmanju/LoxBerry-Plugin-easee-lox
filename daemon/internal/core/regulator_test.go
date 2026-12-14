@@ -248,3 +248,15 @@ func TestRegManualZeroPauses(t *testing.T) {
 		t.Fatalf("danach wieder laden: %+v", tg)
 	}
 }
+
+func TestRegSwitchToPVPausesAtOnce(t *testing.T) {
+	s := newSim(t, config.ModeManual)
+	s.in.PhaseSetting = 3
+	if tg := s.run(0, 20*time.Second); !tg.Charge {
+		t.Fatalf("Manuell laedt: %+v", tg)
+	}
+	s.in.Mode = config.ModePV
+	if tg := s.run(1000, 0); tg.Charge {
+		t.Fatalf("Wechsel auf PV ohne Ueberschuss muss sofort pausieren: %+v", tg)
+	}
+}
