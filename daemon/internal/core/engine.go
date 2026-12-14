@@ -318,8 +318,10 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			if p != 1 {
 				p = 3
 			}
-			// Feste Vorgabe: so genau wie moeglich, auf 0,1 A gerundet.
-			a := math.Round(f*1000/float64(ch.Voltage*p)*10) / 10
+			// Feste Vorgabe: auf ganze A gerundet. Test 14.12.: Easee nimmt
+			// 7.5 A ohne Fehler an, setzt die Box aber auf 8 A (Observation 48)
+			// - die Box kennt nur ganze Ampere.
+			a := math.Round(f * 1000 / float64(ch.Voltage*p))
 			if f > 0 && a < float64(ch.MinCurrent) {
 				a = float64(ch.MinCurrent)
 			}
@@ -925,6 +927,7 @@ func controlText(m string) string {
 }
 
 func itoa(i int) string { return strconv.Itoa(i) }
+
 // atoa1: Ampere auf 0,1 gerundet, ganze Werte ohne Nachkommastelle (7 / 7.5).
 func atoa1(f float64) string {
 	return strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64)

@@ -270,12 +270,12 @@ func TestSetManualKW(t *testing.T) {
 		kw   string
 		want float64
 	}{
-		{"4.2", 6.1}, // 4200 W / 690 = 6,09 A
-		{"5,2", 7.5}, // feste Vorgabe auf 0,1 A genau
-		{"8,3", 12},  // 12,03 A
-		{"22", 16},   // auf Maximum begrenzen
-		{"0", 0},     // 0 kW = Pause
-		{"1.5", 6},   // unter Mindeststrom: 6 A
+		{"4.2", 6},  // 4200 W / 690 = 6,09 A
+		{"5,2", 8},  // 7,54 A: Box kennt nur ganze A
+		{"8,3", 12}, // 12,03 A
+		{"22", 16},  // auf Maximum begrenzen
+		{"0", 0},    // 0 kW = Pause
+		{"1.5", 6},  // unter Mindeststrom: 6 A
 	} {
 		e.setHandler("manual_kw")(nil, fakeMsg{"x", c.kw})
 		if e.settings.ManualCurrent != c.want {
