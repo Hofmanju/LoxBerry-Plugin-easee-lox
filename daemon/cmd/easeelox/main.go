@@ -190,7 +190,7 @@ type boxControl struct {
 	circuit   *easee.CircuitRef
 }
 
-func (b *boxControl) SetChargerCurrent(ctx context.Context, amps int) error {
+func (b *boxControl) SetChargerCurrent(ctx context.Context, amps float64) error {
 	return b.client.SetDynamicCurrent(ctx, b.chargerID, amps)
 }
 

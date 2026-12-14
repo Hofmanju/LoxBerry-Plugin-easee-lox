@@ -50,7 +50,7 @@ type rawObs struct {
 // sentState: was zuletzt an die Wallbox ging (im Trockenlauf: gegangen waere).
 type sentState struct {
 	Known   bool      `json:"known"`
-	Amps    int       `json:"amps"`
+	Amps    float64   `json:"amps"`
 	Phases  int       `json:"phases"`
 	At      time.Time `json:"at"`
 	Error   string    `json:"error,omitempty"`
@@ -59,7 +59,7 @@ type sentState struct {
 
 // EaseeControl: was der Dienst an die Wallbox schicken kann.
 type EaseeControl interface {
-	SetChargerCurrent(ctx context.Context, amps int) error
+	SetChargerCurrent(ctx context.Context, amps float64) error
 	SetCircuitCurrent(ctx context.Context, p1, p2, p3 int) error
 	StartCharging(ctx context.Context) error
 	ResumeCharging(ctx context.Context) error
@@ -67,7 +67,7 @@ type EaseeControl interface {
 
 // actions: was ein Reglertakt an die Wallbox schicken will (nur live).
 type actions struct {
-	current *int
+	current *float64
 	circuit *[3]int
 	start   bool // Startbefehl
 	resume  bool // Fortsetzen-Befehl
@@ -307,7 +307,7 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 		case "manual_current":
 			// 0 = Pause im Modus Manuell.
 			if v == 0 || (v >= ch.MinCurrent && v <= ch.MaxCurrent3P) {
-				s.ManualCurrent = v
+				s.ManualCurrent = float64(v)
 			} else {
 				problem = fmt.Sprintf("erlaubt %d-%d A", ch.MinCurrent, ch.MaxCurrent3P)
 			}
@@ -318,18 +318,19 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			if p != 1 {
 				p = 3
 			}
-			a := int(math.Round(f * 1000 / float64(ch.Voltage*p)))
-			if f > 0 && a < ch.MinCurrent {
-				a = ch.MinCurrent
+			// Feste Vorgabe: so genau wie moeglich, auf 0,1 A gerundet.
+			a := math.Round(f*1000/float64(ch.Voltage*p)*10) / 10
+			if f > 0 && a < float64(ch.MinCurrent) {
+				a = float64(ch.MinCurrent)
 			}
 			if f <= 0.05 && f > -0.05 {
 				// 0 kW aus Loxone = Laden unterbrechen.
 				s.ManualCurrent = 0
-			} else if a >= ch.MinCurrent && a <= 32 {
-				if p == 1 && a > ch.MaxCurrent1P {
-					a = ch.MaxCurrent1P
-				} else if p == 3 && a > ch.MaxCurrent3P {
-					a = ch.MaxCurrent3P
+			} else if a >= float64(ch.MinCurrent) && a <= 32 {
+				if p == 1 && a > float64(ch.MaxCurrent1P) {
+					a = float64(ch.MaxCurrent1P)
+				} else if p == 3 && a > float64(ch.MaxCurrent3P) {
+					a = float64(ch.MaxCurrent3P)
 				}
 				s.ManualCurrent = a
 			} else {
@@ -378,9 +379,9 @@ func settingText(name string, o, n Settings) string {
 		return fmt.Sprintf("Mindeststrom %d → %d A", o.MinCurrent, n.MinCurrent)
 	case "manual_current", "manual_kw":
 		if n.ManualCurrent == 0 {
-			return fmt.Sprintf("Strom Manuell %d → 0 A (Pause)", o.ManualCurrent)
+			return fmt.Sprintf("Strom Manuell %s → 0 A (Pause)", fmtA(o.ManualCurrent))
 		}
-		return fmt.Sprintf("Strom Manuell %d → %d A", o.ManualCurrent, n.ManualCurrent)
+		return fmt.Sprintf("Strom Manuell %s → %s A", fmtA(o.ManualCurrent), fmtA(n.ManualCurrent))
 	case "battery_priority":
 		return fmt.Sprintf("Batterievorrang %s", onOff(n.BatteryPriority))
 	case "battery_soc_threshold":
@@ -757,7 +758,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		}
 	}
 
-	want := 0
+	want := 0.0
 	if t.Charge {
 		want = t.Current
 	}
@@ -774,11 +775,11 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	}
 	prev := e.sent
 	e.sent = sentState{Known: true, Amps: want, Phases: t.Phases, At: now}
-	if !prev.Known || abs(want-prev.Amps) >= 2 || (want == 0) != (prev.Amps == 0) {
+	if !prev.Known || math.Abs(want-prev.Amps) >= 2 || (want == 0) != (prev.Amps == 0) {
 		if want == 0 {
 			events = append(events, verb+": Ladestrom 0 A (Pause)")
 		} else {
-			events = append(events, fmt.Sprintf("%s: Ladestrom %d A auf %d Phase(n), %s", verb, want, t.Phases, t.Reason))
+			events = append(events, fmt.Sprintf("%s: Ladestrom %s A auf %d Phase(n), %s", verb, fmtA(want), t.Phases, t.Reason))
 		}
 	}
 	if live {
@@ -828,12 +829,19 @@ func (e *Engine) execute(a actions) {
 	}
 	if a.current != nil {
 		amps := *a.current
-		if err := ctl.SetChargerCurrent(ctx, amps); err != nil {
+		err := ctl.SetChargerCurrent(ctx, amps)
+		if err != nil && amps != math.Round(amps) {
+			// Falls Easee Nachkommastellen ablehnt: ganzzahlig nachschieben.
+			e.decision(fmt.Sprintf("Easee lehnt %s A ab (%v), sende %s A", fmtA(amps), err, fmtA(math.Round(amps))))
+			amps = math.Round(amps)
+			err = ctl.SetChargerCurrent(ctx, amps)
+		}
+		if err != nil {
 			e.mu.Lock()
 			e.sent.Error = err.Error()
 			e.sent.Known = false // beim naechsten Takt erneut versuchen
 			e.mu.Unlock()
-			e.decision(fmt.Sprintf("Fehler beim Senden von %d A: %v", amps, err))
+			e.decision(fmt.Sprintf("Fehler beim Senden von %s A: %v", fmtA(amps), err))
 		}
 	}
 	if a.resume {
@@ -917,6 +925,11 @@ func controlText(m string) string {
 }
 
 func itoa(i int) string { return strconv.Itoa(i) }
+// atoa1: Ampere auf 0,1 gerundet, ganze Werte ohne Nachkommastelle (7 / 7.5).
+func atoa1(f float64) string {
+	return strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64)
+}
+
 func ftoa(f float64, prec int) string {
 	return strconv.FormatFloat(f, 'f', prec, 64)
 }
@@ -941,10 +954,10 @@ func (e *Engine) stateValues() map[string]string {
 		"control":                 controlText(e.cfg.Control.Mode),
 		"control_reason":          e.target.Reason,
 		"target_charge":           btoa(e.target.Charge),
-		"target_current_a":        itoa(e.target.Current),
+		"target_current_a":        atoa1(e.target.Current),
 		"target_phases":           itoa(e.target.Phases),
 		"min_current":             itoa(s.MinCurrent),
-		"manual_current":          itoa(s.ManualCurrent),
+		"manual_current":          atoa1(s.ManualCurrent),
 		"battery_priority":        btoa(s.BatteryPriority),
 		"battery_soc_threshold":   itoa(s.BatterySoCThreshold),
 		"phases_setting":          itoa(s.Phases),
@@ -956,7 +969,7 @@ func (e *Engine) stateValues() map[string]string {
 		v["power_w"] = ftoa(math.Round(e.powerW), 0)
 		v["power_kw"] = ftoa(e.powerW/1000, 3) // fuer den Loxone-Wallbox-Baustein
 		v["op_mode"] = itoa(e.opMode)          // Easee-Betriebszustand 1-6 wie bisher easee_home
-		v["current_a"] = ftoa(e.dynCurrent, 0)
+		v["current_a"] = atoa1(e.dynCurrent)
 		v["phases"] = itoa(e.phasesLocked())
 		v["session_kwh"] = ftoa(e.sessionKWh, 2)
 		v["total_kwh"] = ftoa(e.totalKWh, 1)

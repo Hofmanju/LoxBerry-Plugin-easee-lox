@@ -3,6 +3,8 @@ package core
 import (
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
 	"time"
 
 	"easeelox/internal/config"
@@ -15,19 +17,19 @@ import (
 
 // Ziel ist das Ergebnis eines Reglertakts.
 type Target struct {
-	Charge  bool   `json:"charge"`
-	Current int    `json:"current_a"` // 0 wenn Charge false
-	Phases  int    `json:"phases"`    // 1 oder 3
-	Reason  string `json:"reason"`
+	Charge  bool    `json:"charge"`
+	Current float64 `json:"current_a"` // 0 wenn Charge false
+	Phases  int     `json:"phases"`    // 1 oder 3
+	Reason  string  `json:"reason"`
 }
 
 // regInput sind die Werte, die der Regler pro Takt braucht.
 type regInput struct {
 	Now          time.Time
 	Mode         int
-	MinCurrent   int // Vorgabe "Min. Ladeleistung" (state.json)
-	Manual       int // Vorgabe "Manuell" (state.json)
-	PhaseSetting int // 0 automatisch, 1, 3
+	MinCurrent   int     // Vorgabe "Min. Ladeleistung" (state.json)
+	Manual       float64 // Vorgabe "Manuell" in A, 0,1-A-Schritte (state.json)
+	PhaseSetting int     // 0 automatisch, 1, 3
 	CarConnected bool
 	SurplusValid bool
 	Surplus      float64 // gemittelter Ueberschuss in W (inkl. aktueller Ladeleistung)
@@ -166,7 +168,7 @@ func (r *regulator) step(in regInput) (Target, []string) {
 			if done {
 				r.boostStart, r.boostOK = time.Time{}, time.Time{}
 				ev = append(ev, "Startschub beendet, regle auf "+t.Reason)
-			} else if m := r.maxCurrent(t.Phases); t.Current < m {
+			} else if m := float64(r.maxCurrent(t.Phases)); t.Current < m {
 				t.Current = m
 				t.Reason = "Startschub mit vollem Strom, bis das Auto lädt (dann " + t.Reason + ")"
 			}
@@ -209,7 +211,7 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 			ev = append(ev, "Max. Ladeleistung: auf 3 Phasen")
 		}
 		r.charging = true
-		c := r.maxCurrent(r.phases)
+		c := float64(r.maxCurrent(r.phases))
 		return Target{Charge: true, Current: c, Phases: r.phases, Reason: "Max. Ladeleistung"}, ev
 
 	case config.ModeManual:
@@ -219,8 +221,8 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 			return Target{Phases: r.phases, Reason: "Manuell 0 kW: Pause"}, ev
 		}
 		r.charging = true
-		c := clampInt(in.Manual, r.ch.MinCurrent, r.maxCurrent(r.phases))
-		return Target{Charge: true, Current: c, Phases: r.phases, Reason: fmt.Sprintf("Manuell %d A", c)}, ev
+		c := math.Min(math.Max(in.Manual, float64(r.ch.MinCurrent)), float64(r.maxCurrent(r.phases)))
+		return Target{Charge: true, Current: c, Phases: r.phases, Reason: fmt.Sprintf("Manuell %s A", fmtA(c))}, ev
 	}
 
 	// Modus 1 (PV) und 2 (Min + PV)
@@ -286,7 +288,7 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 				reason = fmt.Sprintf("Mindeststrom %d A", in.MinCurrent)
 			}
 		}
-		return Target{Charge: true, Current: c, Phases: p, Reason: reason}, ev
+		return Target{Charge: true, Current: float64(c), Phases: p, Reason: reason}, ev
 	}
 
 	// Modus PV-Ueberschuss
@@ -337,7 +339,13 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 			reason = fmt.Sprintf("PV-Überschuss %.0f W", surplus)
 		}
 	}
-	return Target{Charge: true, Current: c, Phases: p, Reason: reason}, ev
+	return Target{Charge: true, Current: float64(c), Phases: p, Reason: reason}, ev
+}
+
+// fmtA: Ampere mit hoechstens einer Nachkommastelle, deutsch (7 / 7,5).
+func fmtA(a float64) string {
+	s := strconv.FormatFloat(math.Round(a*10)/10, 'f', -1, 64)
+	return strings.Replace(s, ".", ",", 1)
 }
 
 func (r *regulator) startPhases(in regInput) int {

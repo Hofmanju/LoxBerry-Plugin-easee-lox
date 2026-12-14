@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -131,9 +132,10 @@ func (c *Client) ResumeCharging(ctx context.Context, chargerID string) error {
 // unbekannten Felder - daher kein Fehler im Log, aber wirkungslos.
 // minutes=0 bedeutet "bis zur naechsten Aenderung gueltig" (kein TTL).
 //
-// amps als Ganzzahl (int), wie in der Easee-Referenz angegeben - frueher
-// wurde ein float gesendet (z.B. 13.7). Die Bridge rundet vorher ab.
-func (c *Client) SetDynamicCurrent(ctx context.Context, chargerID string, amps int) error {
+// amps als Zahl: ganze Werte gehen als 7, feste Vorgaben (Modus Manuell)
+// auf 0,1 A genau, z. B. 7.5 (Observation 48 ist ebenfalls ein double).
+func (c *Client) SetDynamicCurrent(ctx context.Context, chargerID string, amps float64) error {
+	amps = math.Round(amps*10) / 10
 	body := map[string]any{
 		"amps":    amps,
 		"minutes": 0,

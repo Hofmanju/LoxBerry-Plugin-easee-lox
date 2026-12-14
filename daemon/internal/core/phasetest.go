@@ -49,7 +49,7 @@ func (e *Engine) runPhaseTest(cmd string) {
 		if n == 0 {
 			text = "Ladestrom 0 A (Pause)"
 		}
-		err = ctl.SetChargerCurrent(ctx, n)
+		err = ctl.SetChargerCurrent(ctx, float64(n))
 	case name == "phases" && (n == 1 || n == 3):
 		e.mu.Lock()
 		if e.circuitBefore == nil {

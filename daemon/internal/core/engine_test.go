@@ -175,9 +175,9 @@ type fakeControl struct {
 	circuit [][3]int
 }
 
-func (f *fakeControl) ResumeCharging(_ context.Context) error           { f.resumes++; return nil }
-func (f *fakeControl) StartCharging(_ context.Context) error            { f.starts++; return nil }
-func (f *fakeControl) SetChargerCurrent(_ context.Context, _ int) error { f.calls++; return nil }
+func (f *fakeControl) ResumeCharging(_ context.Context) error               { f.resumes++; return nil }
+func (f *fakeControl) StartCharging(_ context.Context) error                { f.starts++; return nil }
+func (f *fakeControl) SetChargerCurrent(_ context.Context, _ float64) error { f.calls++; return nil }
 func (f *fakeControl) SetCircuitCurrent(_ context.Context, p1, p2, p3 int) error {
 	f.circuit = append(f.circuit, [3]int{p1, p2, p3})
 	return nil
@@ -266,24 +266,20 @@ func TestEngineLivePhasesAndStart(t *testing.T) {
 
 func TestSetManualKW(t *testing.T) {
 	e, _ := testEngine(t)
-	e.setHandler("manual_kw")(nil, fakeMsg{"x", "4.2"})
-	if e.settings.ManualCurrent != 6 {
-		t.Fatalf("4,2 kW 3-phasig = 6 A, ist %d", e.settings.ManualCurrent)
-	}
-	e.setHandler("manual_kw")(nil, fakeMsg{"x", "8,3"})
-	if e.settings.ManualCurrent != 12 {
-		t.Fatalf("8,3 kW = 12 A, ist %d", e.settings.ManualCurrent)
-	}
-	e.setHandler("manual_kw")(nil, fakeMsg{"x", "22"})
-	if e.settings.ManualCurrent != 16 {
-		t.Fatalf("22 kW auf Maximum begrenzen, ist %d", e.settings.ManualCurrent)
-	}
-	e.setHandler("manual_kw")(nil, fakeMsg{"x", "0"})
-	if e.settings.ManualCurrent != 0 {
-		t.Fatalf("0 kW = Pause (0 A), ist %d", e.settings.ManualCurrent)
-	}
-	e.setHandler("manual_kw")(nil, fakeMsg{"x", "1.5"})
-	if e.settings.ManualCurrent != 6 {
-		t.Fatalf("1,5 kW = Mindeststrom 6 A, ist %d", e.settings.ManualCurrent)
+	for _, c := range []struct {
+		kw   string
+		want float64
+	}{
+		{"4.2", 6.1}, // 4200 W / 690 = 6,09 A
+		{"5,2", 7.5}, // feste Vorgabe auf 0,1 A genau
+		{"8,3", 12},  // 12,03 A
+		{"22", 16},   // auf Maximum begrenzen
+		{"0", 0},     // 0 kW = Pause
+		{"1.5", 6},   // unter Mindeststrom: 6 A
+	} {
+		e.setHandler("manual_kw")(nil, fakeMsg{"x", c.kw})
+		if e.settings.ManualCurrent != c.want {
+			t.Fatalf("%s kW: erwartet %v A, ist %v", c.kw, c.want, e.settings.ManualCurrent)
+		}
 	}
 }

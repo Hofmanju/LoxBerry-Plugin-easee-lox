@@ -11,19 +11,19 @@ import (
 // Settings sind die Werte, die Loxone (oder die Uebersichtsseite) zur
 // Laufzeit per MQTT setzt. Sie ueberleben einen Neustart in state.json.
 type Settings struct {
-	Mode                int  `json:"mode"`
-	MinCurrent          int  `json:"min_current"`
-	ManualCurrent       int  `json:"manual_current"`
-	BatteryPriority     bool `json:"battery_priority"`
-	BatterySoCThreshold int  `json:"battery_soc_threshold"`
-	Phases              int  `json:"phases"`
+	Mode                int     `json:"mode"`
+	MinCurrent          int     `json:"min_current"`
+	ManualCurrent       float64 `json:"manual_current"` // A, 0,1-A-Schritte, 0 = Pause
+	BatteryPriority     bool    `json:"battery_priority"`
+	BatterySoCThreshold int     `json:"battery_soc_threshold"`
+	Phases              int     `json:"phases"`
 }
 
 func defaultSettings(c *config.Config) Settings {
 	return Settings{
 		Mode:                c.Charging.DefaultMode,
 		MinCurrent:          c.Charging.DefaultMinCurrent,
-		ManualCurrent:       c.Charging.DefaultManualCurrent,
+		ManualCurrent:       float64(c.Charging.DefaultManualCurrent),
 		BatteryPriority:     c.Charging.BatteryPriority,
 		BatterySoCThreshold: c.Charging.BatterySoCThreshold,
 		Phases:              c.Charging.Phases,
@@ -48,7 +48,7 @@ func (s Settings) sanitize(c *config.Config) Settings {
 	if s.MinCurrent < c.Charging.MinCurrent || s.MinCurrent > c.Charging.MaxCurrent3P {
 		s.MinCurrent = d.MinCurrent
 	}
-	if s.ManualCurrent != 0 && (s.ManualCurrent < c.Charging.MinCurrent || s.ManualCurrent > c.Charging.MaxCurrent3P) {
+	if s.ManualCurrent != 0 && (s.ManualCurrent < float64(c.Charging.MinCurrent) || s.ManualCurrent > float64(c.Charging.MaxCurrent3P)) {
 		s.ManualCurrent = d.ManualCurrent
 	}
 	if s.BatterySoCThreshold < 80 || s.BatterySoCThreshold > 100 {
