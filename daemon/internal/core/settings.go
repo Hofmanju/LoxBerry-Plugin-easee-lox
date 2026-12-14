@@ -48,7 +48,7 @@ func (s Settings) sanitize(c *config.Config) Settings {
 	if s.MinCurrent < c.Charging.MinCurrent || s.MinCurrent > c.Charging.MaxCurrent3P {
 		s.MinCurrent = d.MinCurrent
 	}
-	if s.ManualCurrent < c.Charging.MinCurrent || s.ManualCurrent > c.Charging.MaxCurrent3P {
+	if s.ManualCurrent != 0 && (s.ManualCurrent < c.Charging.MinCurrent || s.ManualCurrent > c.Charging.MaxCurrent3P) {
 		s.ManualCurrent = d.ManualCurrent
 	}
 	if s.BatterySoCThreshold < 80 || s.BatterySoCThreshold > 100 {

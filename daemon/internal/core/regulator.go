@@ -213,6 +213,11 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 		return Target{Charge: true, Current: c, Phases: r.phases, Reason: "Max. Ladeleistung"}, ev
 
 	case config.ModeManual:
+		if in.Manual <= 0 {
+			// Loxone gibt 0 kW vor: sofort unterbrechen.
+			r.charging = false
+			return Target{Phases: r.phases, Reason: "Manuell 0 kW: Pause"}, ev
+		}
 		r.charging = true
 		c := clampInt(in.Manual, r.ch.MinCurrent, r.maxCurrent(r.phases))
 		return Target{Charge: true, Current: c, Phases: r.phases, Reason: fmt.Sprintf("Manuell %d A", c)}, ev

@@ -278,4 +278,12 @@ func TestSetManualKW(t *testing.T) {
 	if e.settings.ManualCurrent != 16 {
 		t.Fatalf("22 kW auf Maximum begrenzen, ist %d", e.settings.ManualCurrent)
 	}
+	e.setHandler("manual_kw")(nil, fakeMsg{"x", "0"})
+	if e.settings.ManualCurrent != 0 {
+		t.Fatalf("0 kW = Pause (0 A), ist %d", e.settings.ManualCurrent)
+	}
+	e.setHandler("manual_kw")(nil, fakeMsg{"x", "1.5"})
+	if e.settings.ManualCurrent != 6 {
+		t.Fatalf("1,5 kW = Mindeststrom 6 A, ist %d", e.settings.ManualCurrent)
+	}
 }

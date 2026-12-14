@@ -232,3 +232,19 @@ func TestRegFastDecrease(t *testing.T) {
 		t.Fatalf("erhoehen nur ueber den Mittelwert: %+v", tg)
 	}
 }
+
+func TestRegManualZeroPauses(t *testing.T) {
+	s := newSim(t, config.ModeManual)
+	s.in.PhaseSetting = 3
+	if tg := s.run(0, 10*time.Second); !tg.Charge || tg.Current != 10 {
+		t.Fatalf("Manuell 10 A: %+v", tg)
+	}
+	s.in.Manual = 0
+	if tg := s.run(0, 0); tg.Charge {
+		t.Fatalf("Manuell 0 muss sofort pausieren: %+v", tg)
+	}
+	s.in.Manual = 8
+	if tg := s.run(0, 0); !tg.Charge || tg.Current != 8 {
+		t.Fatalf("danach wieder laden: %+v", tg)
+	}
+}

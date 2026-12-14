@@ -305,7 +305,8 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 				problem = fmt.Sprintf("erlaubt %d-%d A", ch.MinCurrent, ch.MaxCurrent3P)
 			}
 		case "manual_current":
-			if v >= ch.MinCurrent && v <= ch.MaxCurrent3P {
+			// 0 = Pause im Modus Manuell.
+			if v == 0 || (v >= ch.MinCurrent && v <= ch.MaxCurrent3P) {
 				s.ManualCurrent = v
 			} else {
 				problem = fmt.Sprintf("erlaubt %d-%d A", ch.MinCurrent, ch.MaxCurrent3P)
@@ -321,7 +322,10 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			if f > 0 && a < ch.MinCurrent {
 				a = ch.MinCurrent
 			}
-			if a >= ch.MinCurrent && a <= 32 {
+			if f <= 0.05 && f > -0.05 {
+				// 0 kW aus Loxone = Laden unterbrechen.
+				s.ManualCurrent = 0
+			} else if a >= ch.MinCurrent && a <= 32 {
 				if p == 1 && a > ch.MaxCurrent1P {
 					a = ch.MaxCurrent1P
 				} else if p == 3 && a > ch.MaxCurrent3P {
@@ -373,6 +377,9 @@ func settingText(name string, o, n Settings) string {
 	case "min_current":
 		return fmt.Sprintf("Mindeststrom %d → %d A", o.MinCurrent, n.MinCurrent)
 	case "manual_current", "manual_kw":
+		if n.ManualCurrent == 0 {
+			return fmt.Sprintf("Strom Manuell %d → 0 A (Pause)", o.ManualCurrent)
+		}
 		return fmt.Sprintf("Strom Manuell %d → %d A", o.ManualCurrent, n.ManualCurrent)
 	case "battery_priority":
 		return fmt.Sprintf("Batterievorrang %s", onOff(n.BatteryPriority))
