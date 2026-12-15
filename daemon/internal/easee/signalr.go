@@ -263,18 +263,35 @@ func (h *Hub) Run(ctx context.Context) error {
 			if state != signalr.ClientConnected {
 				continue
 			}
-			log.Printf("easee signalr: verbunden, abonniere %d Charger", len(h.chargerIDs))
-			for _, id := range h.chargerIDs {
-				if serr := <-c.Send("SubscribeWithCurrentState", id, true); serr != nil {
-					log.Printf("easee signalr: Abonnieren von %s fehlgeschlagen: %v", id, serr)
+			// Abonnieren in eigener Goroutine: ein haengendes Send darf
+			// keine weiteren Zustandswechsel blockieren (15.12.: Anzeige
+			// blieb den ganzen Tag auf "getrennt", obwohl Werte kamen).
+			go func() {
+				log.Printf("easee signalr: verbunden, abonniere %d Charger", len(h.chargerIDs))
+				for _, id := range h.chargerIDs {
+					if serr := <-c.Send("SubscribeWithCurrentState", id, true); serr != nil {
+						log.Printf("easee signalr: Abonnieren von %s fehlgeschlagen: %v", id, serr)
+					}
 				}
-			}
+			}()
 		}
 	}()
 
 	c.Start()
 	defer c.Stop()
 
-	<-ctx.Done()
-	return ctx.Err()
+	// Zustand zusaetzlich alle 30 s abfragen, falls ein Wechsel-Ereignis
+	// verloren ging.
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+			if h.OnState != nil {
+				h.OnState(c.State() == signalr.ClientConnected)
+			}
+		}
+	}
 }
