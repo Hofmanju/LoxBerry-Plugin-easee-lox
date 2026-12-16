@@ -82,8 +82,10 @@ type Engine struct {
 
 	// Wallbox
 	obs          map[int]rawObs
-	easeeState   string // Login/Verbindung als Text fuer die Oberflaeche
-	signalr      string // connected/disconnected
+	easeeState   string  // Login/Verbindung als Text fuer die Oberflaeche
+	signalr      string  // connected/disconnected
+	boostW       float64 // Akku-Zuschuss in diesem Takt (0 = aus)
+	boostOn      bool
 	lastObsTime  time.Time
 	opMode       int
 	opModeKnown  bool
@@ -207,6 +209,8 @@ func (e *Engine) subscribe(c mqtt.Client) {
 	sub(e.topic("set/manual_kw"), e.setHandler("manual_kw"))
 	sub(e.topic("set/battery_priority"), e.setHandler("battery_priority"))
 	sub(e.topic("set/battery_soc_threshold"), e.setHandler("battery_soc_threshold"))
+	sub(e.topic("set/battery_boost_w"), e.setHandler("battery_boost_w"))
+	sub(e.topic("set/battery_boost_soc"), e.setHandler("battery_boost_soc"))
 	sub(e.topic("set/phases"), e.setHandler("phases"))
 	sub(e.topic("cmd/phasetest"), e.phaseTestHandler)
 
@@ -340,6 +344,18 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			}
 		case "battery_priority":
 			s.BatteryPriority = v != 0
+		case "battery_boost_soc":
+			if v >= 50 && v <= 100 {
+				s.BatteryBoostSoC = v
+			} else {
+				problem = "erlaubt 50-100 %"
+			}
+		case "battery_boost_w":
+			if v >= 0 && v <= 3000 {
+				s.BatteryBoostW = v
+			} else {
+				problem = "erlaubt 0-3000 W"
+			}
 		case "battery_soc_threshold":
 			if v >= 80 && v <= 100 {
 				s.BatterySoCThreshold = v
@@ -386,6 +402,10 @@ func settingText(name string, o, n Settings) string {
 		return fmt.Sprintf("Strom Manuell %s → %s A", fmtA(o.ManualCurrent), fmtA(n.ManualCurrent))
 	case "battery_priority":
 		return fmt.Sprintf("Batterievorrang %s", onOff(n.BatteryPriority))
+	case "battery_boost_w":
+		return fmt.Sprintf("Akku-Zuschuss %d → %d W", o.BatteryBoostW, n.BatteryBoostW)
+	case "battery_boost_soc":
+		return fmt.Sprintf("Akku-Zuschuss ab %d → %d %%", o.BatteryBoostSoC, n.BatteryBoostSoC)
 	case "battery_soc_threshold":
 		return fmt.Sprintf("SoC-Schwelle Batterie %d → %d %%", o.BatterySoCThreshold, n.BatterySoCThreshold)
 	case "phases":
@@ -578,6 +598,20 @@ func (e *Engine) tick(now time.Time) {
 	prevFirst := e.batteryFirst
 	e.batteryFirst = batteryFirst(pol, in.BatterySoC, in.SoCValid, e.batteryFirst)
 	firstChanged := prevFirst != e.batteryFirst
+	// Akku-Zuschuss: eigene Schwelle, gleiche Hysterese wie der Vorrang.
+	// Ohne gueltigen SoC nie.
+	if !in.SoCValid || e.settings.BatteryBoostW <= 0 {
+		e.boostOn = false
+	} else if e.boostOn {
+		e.boostOn = in.BatterySoC >= float64(e.settings.BatteryBoostSoC)-pol.Hysteresis
+	} else {
+		e.boostOn = in.BatterySoC >= float64(e.settings.BatteryBoostSoC)
+	}
+	e.boostW = 0
+	if e.boostOn {
+		e.boostW = float64(e.settings.BatteryBoostW)
+	}
+	in.BoostW = e.boostW
 
 	e.surplusReason = ""
 	switch {
@@ -679,6 +713,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		SurplusValid: e.surplusValid,
 		Surplus:      e.surplusAvg,
 		SurplusNow:   e.surplusNow,
+		BoostW:       e.boostW,
 		BoxPhases:    e.phasesLocked(),
 		BoxMaxA:      int(e.maxCurrent),
 		BoxCharging:  boxCharging,
@@ -977,6 +1012,9 @@ func (e *Engine) stateValues() map[string]string {
 		"manual_current":          atoa1(s.ManualCurrent),
 		"battery_priority":        btoa(s.BatteryPriority),
 		"battery_soc_threshold":   itoa(s.BatterySoCThreshold),
+		"battery_boost_w":         itoa(s.BatteryBoostW),
+		"battery_boost_soc":       itoa(s.BatteryBoostSoC),
+		"battery_boost_active":    btoa(e.boostW > 0),
 		"phases_setting":          itoa(s.Phases),
 		"battery_priority_active": btoa(e.batteryFirst),
 		"phase_switches_today":    itoa(e.reg.SwitchesToday(time.Now())),

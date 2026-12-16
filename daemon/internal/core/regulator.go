@@ -34,6 +34,7 @@ type regInput struct {
 	SurplusValid bool
 	Surplus      float64 // gemittelter Ueberschuss in W (inkl. aktueller Ladeleistung)
 	SurplusNow   float64 // aktueller Wert; faellt er unter den Mittelwert, wird sofort abgesenkt
+	BoostW       float64 // Akku-Zuschuss: so viel darf zur naechsten Ampere-Stufe fehlen
 	BoxPhases    int     // von der Box gemeldet, 0 = unbekannt
 	BoxMaxA      int     // Maximalstrom der Box (Observation 47), 0 = unbekannt
 	BoxCharging  bool    // Box meldet "laedt" (opMode 3)
@@ -235,6 +236,9 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 	surplus, reason := in.Surplus, ""
 	if !in.SurplusValid {
 		surplus, reason = 0, "kein gültiger Überschuss"
+	} else {
+		// Akku-Zuschuss: der Heimspeicher gibt bis BoostW dazu.
+		surplus += in.BoostW
 	}
 
 	if !fixed && in.CanSwitch {
@@ -279,8 +283,8 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 	// Absenken schnell: der kleinere Wert aus Mittel und aktuellem Wert
 	// bestimmt den Strom. Erhoehen nur ueber den Mittelwert.
 	pvW := surplus
-	if in.SurplusValid && in.SurplusNow < pvW {
-		pvW = in.SurplusNow
+	if in.SurplusValid && in.SurplusNow+in.BoostW < pvW {
+		pvW = in.SurplusNow + in.BoostW
 	}
 	pvA := r.ampsFor(pvW, p)
 

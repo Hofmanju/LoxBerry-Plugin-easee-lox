@@ -387,8 +387,8 @@ elsif ($action eq 'set') {
     my $body = read_json_body();
     my $name = $body->{name} // '';
     my $value = $body->{value} // '';
-    err('Unbekannte Einstellung') unless $name =~ /^(mode|min_current|manual_current|battery_priority|battery_soc_threshold|phases)$/;
-    err('Wert muss eine Zahl sein') unless $value =~ /^\d{1,3}$/;
+    err('Unbekannte Einstellung') unless $name =~ /^(mode|min_current|manual_current|battery_priority|battery_soc_threshold|battery_boost_soc|battery_boost_w|phases)$/;
+    err('Wert muss eine Zahl sein') unless $value =~ /^\d{1,4}$/;
     my @args = mqtt_args();
     err('Kein MQTT-Broker eingestellt') unless @args;
     my $prefix = load_config()->{mqtt}{topic_prefix} || 'easeelox/';

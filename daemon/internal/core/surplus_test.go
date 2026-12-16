@@ -100,3 +100,17 @@ func TestAvgWindow(t *testing.T) {
 		t.Errorf("mean=%v want 5", m)
 	}
 }
+
+func TestSurplusBoost(t *testing.T) {
+	// Akku gibt 400 W fuer die Wallbox ab, Zuschuss 700 W: zaehlt nicht als
+	// fehlender Ueberschuss, Reserve entfaellt.
+	in := SurplusInput{GridW: 0, WallboxW: 6200, BatteryW: -400, BatteryValid: true, ReserveW: 100, BoostW: 700}
+	if got, share := Surplus(in, false); got != 6200 || share != 0 {
+		t.Fatalf("mit Zuschuss: %v / %v", got, share)
+	}
+	// Entlaedt mehr als der Zuschuss: nur der Rest zaehlt.
+	in.BatteryW = -1000
+	if got, _ := Surplus(in, false); got != 5900 {
+		t.Fatalf("Entladung ueber Zuschuss: %v", got)
+	}
+}

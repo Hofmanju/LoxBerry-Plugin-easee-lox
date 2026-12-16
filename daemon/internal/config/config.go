@@ -81,7 +81,11 @@ type ChargingConfig struct {
 	BatteryPriority      bool `json:"battery_priority"`
 	BatterySoCThreshold  int  `json:"battery_soc_threshold"`
 	BatteryHysteresis    int  `json:"battery_hysteresis"`
-	Phases               int  `json:"phases"` // 0 = automatisch, 1, 3
+	// BatteryBoostW: Akku-Zuschuss ueber der Schwelle (W), 0 = aus.
+	BatteryBoostW int `json:"battery_boost_w"`
+	// BatteryBoostSoC: ab diesem Akku-SoC (%) gilt der Zuschuss.
+	BatteryBoostSoC int `json:"battery_boost_soc"`
+	Phases          int `json:"phases"` // 0 = automatisch, 1, 3
 }
 
 // ControlConfig: Zeiten und Schwellen des Reglers.
@@ -132,7 +136,7 @@ func Defaults() Config {
 		Charging: ChargingConfig{
 			Voltage: 230, MinCurrent: 6, MaxCurrent1P: 16, MaxCurrent3P: 16, ReserveW: 200,
 			DefaultMode: ModePV, DefaultMinCurrent: 6, DefaultManualCurrent: 10,
-			BatteryPriority: true, BatterySoCThreshold: 90, BatteryHysteresis: 3, Phases: 0,
+			BatteryPriority: true, BatterySoCThreshold: 90, BatteryHysteresis: 3, BatteryBoostW: 700, BatteryBoostSoC: 90, Phases: 0,
 		},
 		Control: ControlConfig{
 			Mode: "dry", LoopS: 10, AverageS: 60, SendIntervalS: 30,
@@ -227,6 +231,12 @@ func (c *Config) normalize() {
 	ch.DefaultMinCurrent = clamp(ch.DefaultMinCurrent, ch.MinCurrent, ch.MaxCurrent3P, ch.MinCurrent)
 	ch.DefaultManualCurrent = clamp(ch.DefaultManualCurrent, ch.MinCurrent, ch.MaxCurrent3P, 10)
 	ch.BatterySoCThreshold = clamp(ch.BatterySoCThreshold, 80, 100, 90)
+	if ch.BatteryBoostSoC < 50 || ch.BatteryBoostSoC > 100 {
+		ch.BatteryBoostSoC = 90
+	}
+	if ch.BatteryBoostW < 0 || ch.BatteryBoostW > 3000 {
+		ch.BatteryBoostW = 0
+	}
 	if ch.BatteryHysteresis < 0 || ch.BatteryHysteresis > 20 {
 		ch.BatteryHysteresis = d.Charging.BatteryHysteresis
 	}

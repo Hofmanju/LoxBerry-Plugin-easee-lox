@@ -260,3 +260,16 @@ func TestRegSwitchToPVPausesAtOnce(t *testing.T) {
 		t.Fatalf("Wechsel auf PV ohne Ueberschuss muss sofort pausieren: %+v", tg)
 	}
 }
+
+func TestRegBoostRoundsUp(t *testing.T) {
+	s := newSim(t, config.ModePV)
+	s.in.PhaseSetting = 3
+	// 5800 W reichen fuer 8 A (5520 W); mit 700 W Zuschuss 9 A (6210 W).
+	if tg := s.run(5800, 3*time.Minute); tg.Current != 8 {
+		t.Fatalf("ohne Zuschuss 8 A: %+v", tg)
+	}
+	s.in.BoostW = 700
+	if tg := s.run(5800, time.Minute); tg.Current != 9 {
+		t.Fatalf("mit Zuschuss 9 A: %+v", tg)
+	}
+}

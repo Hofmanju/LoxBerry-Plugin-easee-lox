@@ -16,6 +16,8 @@ type Settings struct {
 	ManualCurrent       float64 `json:"manual_current"` // A, 0,1-A-Schritte, 0 = Pause
 	BatteryPriority     bool    `json:"battery_priority"`
 	BatterySoCThreshold int     `json:"battery_soc_threshold"`
+	BatteryBoostW       int     `json:"battery_boost_w"`   // Akku-Zuschuss in W, 0 = aus
+	BatteryBoostSoC     int     `json:"battery_boost_soc"` // ab diesem SoC (%)
 	Phases              int     `json:"phases"`
 }
 
@@ -26,6 +28,8 @@ func defaultSettings(c *config.Config) Settings {
 		ManualCurrent:       float64(c.Charging.DefaultManualCurrent),
 		BatteryPriority:     c.Charging.BatteryPriority,
 		BatterySoCThreshold: c.Charging.BatterySoCThreshold,
+		BatteryBoostW:       c.Charging.BatteryBoostW,
+		BatteryBoostSoC:     c.Charging.BatteryBoostSoC,
 		Phases:              c.Charging.Phases,
 	}
 }
@@ -50,6 +54,12 @@ func (s Settings) sanitize(c *config.Config) Settings {
 	}
 	if s.ManualCurrent != 0 && (s.ManualCurrent < float64(c.Charging.MinCurrent) || s.ManualCurrent > float64(c.Charging.MaxCurrent3P)) {
 		s.ManualCurrent = d.ManualCurrent
+	}
+	if s.BatteryBoostSoC < 50 || s.BatteryBoostSoC > 100 {
+		s.BatteryBoostSoC = d.BatteryBoostSoC
+	}
+	if s.BatteryBoostW < 0 || s.BatteryBoostW > 3000 {
+		s.BatteryBoostW = d.BatteryBoostW
 	}
 	if s.BatterySoCThreshold < 80 || s.BatterySoCThreshold > 100 {
 		s.BatterySoCThreshold = d.BatterySoCThreshold

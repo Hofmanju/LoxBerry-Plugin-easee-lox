@@ -270,6 +270,13 @@ print <<'HTML';
         <input type="range" id="set-battery_soc_threshold" min="80" max="100" step="1" data-role="none"
           oninput="document.getElementById('set-threshold-label').textContent=this.value+' %'" onchange="sendSet('battery_soc_threshold')">
         <div class="range-scale"><span>80 %</span><span>90 %</span><span>100 %</span></div></div>
+      <div class="row">
+        <div class="field"><label>Akku-Zuschuss ab SoC (%)</label>
+          <input type="number" id="set-battery_boost_soc" min="50" max="100" step="1" data-role="none" onchange="sendSet('battery_boost_soc')"></div>
+        <div class="field"><label>Max. Akku-Zuschuss (W, 0 = aus)</label>
+          <input type="number" id="set-battery_boost_w" min="0" max="3000" step="50" data-role="none" onchange="sendSet('battery_boost_w')"></div>
+      </div>
+      <div class="hint" id="boost-hint">Ab dieser Schwelle rundet die Regelung auf die nächste Ampere-Stufe auf, wenn dafür höchstens der Zuschuss fehlt. Den Rest liefert der Heimspeicher statt Einspeisung. Aus wieder unter Schwelle minus Hysterese.</div>
     </div>
   </section>
 
@@ -395,7 +402,7 @@ print <<'HTML';
       </div>
       <div class="row">
         <div class="field"><label>Netzspannung (V)</label><input type="number" data-path="charging.voltage" data-role="none"></div>
-        <div class="field"><label>Reserve (W)</label><input type="number" data-path="charging.reserve_w" data-role="none" min="-1000" max="2000"></div>
+        <div class="field"><label>Reserve (W)</label><input type="number" data-path="charging.reserve_w" data-role="none" min="0" max="2000"></div>
         <div class="field"><label>Hysterese Batterievorrang (%)</label><input type="number" data-path="charging.battery_hysteresis" data-role="none" min="0" max="20"></div>
       </div>
     </div>
@@ -411,6 +418,10 @@ print <<'HTML';
         <div class="field"><label>Batterievorrang</label><select data-path="charging.battery_priority" data-type="bool" data-role="none"><option value="true">an</option><option value="false">aus</option></select></div>
         <div class="field"><label>SoC-Schwelle (%)</label><input type="number" data-path="charging.battery_soc_threshold" data-role="none" min="80" max="100"></div>
         <div class="field"><label>Phasen</label><select data-path="charging.phases" data-type="int" data-role="none"><option value="0">automatisch</option><option value="1">fest 1</option><option value="3">fest 3</option></select></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Akku-Zuschuss ab SoC (%)</label><input type="number" data-path="charging.battery_boost_soc" data-role="none" min="50" max="100"></div>
+        <div class="field"><label>Max. Akku-Zuschuss (W)</label><input type="number" data-path="charging.battery_boost_w" data-role="none" min="0" max="3000" step="50"></div>
       </div>
     </div>
     <div class="card">
@@ -529,7 +540,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.16';
+const UI_BUILD = '0.3.17';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -928,7 +939,7 @@ function applyLive(r) {
   byId('t-lastobs').textContent = l.last_observation ? 'letzter Wert ' + new Date(l.last_observation).toLocaleTimeString('de-DE') : '';
 
   const s = l.settings || {};
-  ['min_current', 'manual_current', 'phases'].forEach(k => { const el = byId('set-' + k); if (document.activeElement !== el && s[k] !== undefined) el.value = s[k]; });
+  ['min_current', 'manual_current', 'phases', 'battery_boost_soc', 'battery_boost_w'].forEach(k => { const el = byId('set-' + k); if (document.activeElement !== el && s[k] !== undefined) el.value = s[k]; });
   byId('set-battery_priority').dataset.checked = s.battery_priority ? 'true' : 'false';
   const th = byId('set-battery_soc_threshold');
   if (document.activeElement !== th && s.battery_soc_threshold) { th.value = s.battery_soc_threshold; byId('set-threshold-label').textContent = s.battery_soc_threshold + ' %'; }
@@ -1035,7 +1046,7 @@ const BRIDGE_TOPICS = [['status', 'online/offline'], ['signalr', 'connected/disc
 const SET_TOPICS = [
   ['set/mode', 'Lademodus', 'analog', '1–4'], ['set/min_current', 'Mindeststrom', 'analog', '6–32 A'],
   ['set/manual_current', 'Strom Manuell', 'analog', '6–32 A'], ['set/battery_priority', 'Batterievorrang', 'bool', '0/1'],
-  ['set/battery_soc_threshold', 'SoC-Schwelle', 'analog', '80–100 %'], ['set/phases', 'Phasen', 'analog', '0 auto, 1, 3'],
+  ['set/battery_soc_threshold', 'SoC-Schwelle', 'analog', '80–100 %'], ['set/battery_boost_soc', 'Akku-Zuschuss ab SoC', 'analog', '50–100 %'], ['set/battery_boost_w', 'Max. Akku-Zuschuss', 'analog', '0–3000 W'], ['set/phases', 'Phasen', 'analog', '0 auto, 1, 3'],
   ['in/grid_w', 'Netzleistung (wenn kein Topic eingetragen)', 'analog', 'W, Bezug +'], ['in/battery_soc', 'Batterie-SoC (wenn kein Topic)', 'analog', '0–100 %'], ['in/battery_w', 'Batterieleistung (wenn kein Topic)', 'analog', 'W, Laden +'], ['in/car_soc', 'Auto-SoC', 'analog', '0–100 %'], ['in/surplus_w', 'Überschuss (nur wenn Loxone rechnet)', 'analog', 'W'],
 ];
 function roCell(v, title) {
@@ -1069,12 +1080,14 @@ const HELP = {
   'charging.max_current_1p': {t: 'Höchster Strom, den dein Auto auf einer Phase zieht (Skoda meist 16 A = 3,7 kW). Mehr Überschuss braucht 3 Phasen.'},
   'charging.max_current_3p': {t: 'Obergrenze bei 3 Phasen. 16 A = 11 kW. Nicht höher als die Absicherung der Wallbox.'},
   'charging.voltage': {t: 'Nur zum Umrechnen von Watt in Ampere. 230 V passt fast immer.'},
-  'charging.reserve_w': {t: 'Dieser Teil des Überschusses wird nie ans Auto gegeben, damit bei einer Wolke nicht sofort Netzstrom fließt. Größer = weniger Netzbezug, aber langsameres Laden. Negativ (z. B. -300) = so viel Netzbezug zulassen, damit die nächste Ampere-Stufe früher kommt und weniger eingespeist wird.'},
+  'charging.reserve_w': {t: 'Dieser Teil des Überschusses wird nie ans Auto gegeben, damit bei einer Wolke nicht sofort Netzstrom fließt. Größer = weniger Netzbezug, aber langsameres Laden. Gilt nicht, solange der Akku-Zuschuss aktiv ist.'},
   'charging.battery_hysteresis': {t: 'Der Batterievorrang endet bei der SoC-Schwelle und beginnt erst wieder, wenn der SoC um diesen Wert darunter fällt. Beispiel Schwelle 90 %, Hysterese 3 %: Vorrang aus ab 90 %, wieder an unter 87 %.'},
   'charging.default_mode': {t: 'Modus nach der ersten Installation, bis Loxone einen setzt.'},
   'charging.default_min_current': {t: 'Strom im Modus „Min. Ladeleistung“, bis Loxone einen anderen Wert schickt.'},
   'charging.default_manual_current': {t: 'Strom im Modus „Manuell“, bis Loxone einen anderen Wert schickt.'},
   'charging.battery_priority': {t: 'An: Die BYD wird zuerst bis zur SoC-Schwelle geladen, erst danach bekommt das Auto ihren Anteil.'},
+  'charging.battery_boost_soc': {t: 'Startwert: ab diesem Ladestand des Heimspeichers darf er der Wallbox bis zum Zuschuss aushelfen, damit die nächste Ampere-Stufe kommt statt einzuspeisen.'},
+  'charging.battery_boost_w': {t: 'Startwert: so viel darf der Heimspeicher höchstens dazugeben (eine Ampere-Stufe 3-phasig ≈ 690 W). 0 = aus.'},
   'charging.battery_soc_threshold': {t: 'Ab diesem Ladestand der BYD darf das Auto die Ladeleistung der Batterie mitnutzen (80–100 %).'},
   'charging.phases': {t: '„automatisch“ lässt den Regler zwischen 1 und 3 Phasen wählen. Fest 1 oder 3 z. B. für Tests.'},
   'control.loop_s': {t: 'So oft rechnet der Regler neu.'},

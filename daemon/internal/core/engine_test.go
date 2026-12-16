@@ -35,6 +35,7 @@ func testEngine(t *testing.T) (*Engine, Paths) {
 	cfg.Sources.GridPower.Topic = "smartmeter/grid"
 	cfg.Sources.BatterySoC.Topic = "byd/soc"
 	cfg.Sources.BatteryPower.Topic = "byd/power"
+	cfg.Charging.BatteryBoostW = 0 // eigener Test
 	p := Paths{
 		State:     filepath.Join(dir, "state.json"),
 		Live:      filepath.Join(dir, "live.json"),
@@ -280,6 +281,24 @@ func TestSetManualKW(t *testing.T) {
 		e.setHandler("manual_kw")(nil, fakeMsg{"x", c.kw})
 		if e.settings.ManualCurrent != c.want {
 			t.Fatalf("%s kW: erwartet %v A, ist %v", c.kw, c.want, e.settings.ManualCurrent)
+		}
+	}
+}
+
+func TestEngineBoostThreshold(t *testing.T) {
+	e, _ := testEngine(t)
+	e.settings.BatteryBoostW, e.settings.BatteryBoostSoC = 700, 90
+	s := e.cfg.Sources
+	e.sourceHandler(&e.grid, s.GridPower)(nil, fakeMsg{"smartmeter/grid", "0"})
+	e.sourceHandler(&e.batPower, s.BatteryPower)(nil, fakeMsg{"byd/power", "0"})
+	for _, c := range []struct {
+		soc  string
+		want bool
+	}{{"89", false}, {"90", true}, {"88", true}, {"86", false}, {"89", false}, {"95", true}} {
+		e.sourceHandler(&e.batSoC, s.BatterySoC)(nil, fakeMsg{"byd/soc", c.soc})
+		e.tick(time.Now())
+		if (e.boostW > 0) != c.want {
+			t.Fatalf("SoC %s: Zuschuss %v, erwartet %v", c.soc, e.boostW, c.want)
 		}
 	}
 }

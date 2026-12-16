@@ -99,6 +99,10 @@ type SurplusInput struct {
 	BatterySoC   float64
 	SoCValid     bool
 	ReserveW     float64
+	// BoostW: Akku-Zuschuss (nur ueber der Zuschuss-Schwelle gesetzt). Eine
+	// Entladung bis zu dieser Hoehe zaehlt nicht als fehlender Ueberschuss,
+	// die Reserve entfaellt.
+	BoostW float64
 }
 
 // BatteryPolicy: Vorrang-Schalter, Schwelle und Hysterese in %.
@@ -131,15 +135,20 @@ func batteryFirst(p BatteryPolicy, soc float64, socValid, prev bool) bool {
 //   - Batterie laedt ohne Vorrang: ihre Ladeleistung zaehlt als verfuegbar.
 //   - Batteriewerte fehlen: Anteil 0 (vorsichtig).
 func Surplus(in SurplusInput, first bool) (availableW, batteryShareW float64) {
+	reserve := in.ReserveW
+	boost := 0.0
+	if in.BoostW > 0 {
+		boost, reserve = in.BoostW, 0
+	}
 	if in.BatteryValid {
 		switch {
 		case in.BatteryW < 0:
-			batteryShareW = in.BatteryW
+			batteryShareW = math.Min(0, in.BatteryW+boost)
 		case !first:
 			batteryShareW = in.BatteryW
 		}
 	}
-	availableW = -in.GridW + in.WallboxW + batteryShareW - in.ReserveW
+	availableW = -in.GridW + in.WallboxW + batteryShareW - reserve
 	return availableW, batteryShareW
 }
 
