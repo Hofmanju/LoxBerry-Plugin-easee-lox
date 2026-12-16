@@ -213,7 +213,8 @@ func TestEngineLivePhasesAndStart(t *testing.T) {
 	e.cfg.Control.Mode = "live"
 	e.cfg.Control.StartBoostS = 0
 	e.reg.ctl.StartBoostS = 0
-	e.settings.Mode = config.ModeMin
+	e.cfg.Control.PhaseAuto = "live"
+	e.settings.Mode, e.settings.BatteryPriority = config.ModePV, false
 	now := time.Now()
 	obs := func(id int, v string) {
 		e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: id, Value: v, Timestamp: now})
@@ -222,9 +223,10 @@ func TestEngineLivePhasesAndStart(t *testing.T) {
 		obs(id, v)
 	}
 	grid := e.sourceHandler(&e.grid, e.cfg.Sources.GridPower)
-	for i := 0; i < 50; i++ { // kein Ueberschuss -> nach 5 min auf 1 Phase
+	for i := 0; i < 80; i++ { // 2 kW Ueberschuss -> nach 5 min auf 1 Phase
 		now = now.Add(10 * time.Second)
-		grid(nil, fakeMsg{"smartmeter/grid", "500"})
+		grid(nil, fakeMsg{"smartmeter/grid", "-2000"})
+		e.grid.t = now // simulierte Uhr
 		e.tick(now)
 	}
 	if len(fc.circuit) != 1 || fc.circuit[0] != [3]int{16, 0, 0} {
@@ -339,5 +341,36 @@ func TestEngineRecommend(t *testing.T) {
 	e.tick(time.Now())
 	if e.surplusValid {
 		t.Fatal("alte Empfehlung ohne Netz muss ungueltig sein")
+	}
+}
+
+func TestEnginePhaseAutoDry(t *testing.T) {
+	e, p := testEngine(t)
+	fc := &fakeControl{}
+	e.SetControl(fc)
+	e.cfg.Control.Mode = "live"
+	e.cfg.Control.PhaseAuto = "dry"
+	e.cfg.Control.StartBoostS, e.reg.ctl.StartBoostS, e.shadow.ctl.StartBoostS = 0, 0, 0
+	e.settings.Mode, e.settings.BatteryPriority, e.settings.Phases = config.ModePV, false, 3
+	now := time.Now()
+	for id, v := range map[int]string{obsPhaseMode: "2", obsDynCircuitP1: "16", obsDynCircuitP2: "16", obsDynCircuitP3: "16", obsOpMode: "2"} {
+		e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: id, Value: v, Timestamp: now})
+	}
+	grid := e.sourceHandler(&e.grid, e.cfg.Sources.GridPower)
+	for i := 0; i < 40; i++ { // 2 kW: echt zu wenig fuer 3 Phasen, Automatik wuerde 1-phasig laden
+		now = now.Add(10 * time.Second)
+		grid(nil, fakeMsg{"smartmeter/grid", "-2000"})
+		e.grid.t = now
+		e.tick(now)
+	}
+	if len(fc.circuit) != 0 || e.target.Charge {
+		t.Fatalf("Trockenlauf darf nichts schalten: %+v %+v", fc.circuit, e.target)
+	}
+	if !e.shadowTarget.Charge || e.shadowTarget.Phases != 1 {
+		t.Fatalf("Schatten 1-phasig erwartet: %+v", e.shadowTarget)
+	}
+	log, _ := os.ReadFile(p.Decisions)
+	if !strings.Contains(string(log), "Trockenlauf Phasenautomatik: würde 1-phasig") {
+		t.Errorf("Protokoll: %s", log)
 	}
 }

@@ -59,9 +59,6 @@ type regulator struct {
 	// Startschub: Ladung beginnt mit vollem Strom (boostStart gesetzt),
 	// bis die Box 30 s laedt oder StartBoostS um ist.
 	boostStart, boostOK time.Time
-	// only1: in dieser Sitzung schon 1-phasig geladen. Zurueck auf
-	// 3 Phasen geht erst nach dem Abstecken (Phasentest 13.12.).
-	only1         bool
 	lastSwitch    time.Time
 	switchDay     string
 	switchesToday int
@@ -134,9 +131,6 @@ func (r *regulator) switchAllowed(now time.Time) (bool, string) {
 
 func (r *regulator) doSwitch(now time.Time, to int) {
 	r.phases = to
-	if to == 1 {
-		r.only1 = true
-	}
 	r.lastSwitch = now
 	r.switchesToday++
 	r.upSince, r.downSince = time.Time{}, time.Time{}
@@ -160,9 +154,6 @@ func (r *regulator) step(in regInput) (Target, []string) {
 	if !t.Charge {
 		r.boostStart, r.boostOK = time.Time{}, time.Time{}
 	} else {
-		if t.Phases == 1 && in.BoxCharging {
-			r.only1 = true
-		}
 		if !was && r.ctl.StartBoostS > 0 && !in.BoxCharging {
 			r.boostStart, r.boostOK = in.Now, time.Time{}
 		}
@@ -198,7 +189,7 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 		r.phases = r.startPhases(in)
 		if in.BoxCharging && in.BoxPhases == 1 && in.PhaseSetting != 3 {
 			// Dienst mitten in einer 1-phasigen Ladung gestartet: dabei bleiben.
-			r.phases, r.only1 = 1, true
+			r.phases = 1
 		}
 	}
 
@@ -213,9 +204,9 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 
 	switch in.Mode {
 	case config.ModeMax:
-		if !fixed && r.phases != 3 && in.CanSwitch && !r.only1 {
+		if !fixed && r.phases != 3 && in.CanSwitch {
 			r.doSwitch(in.Now, 3)
-			ev = append(ev, "Max. Ladeleistung: auf 3 Phasen")
+			ev = append(ev, "Phasenwechsel 1 → 3 (Max. Ladeleistung)")
 		}
 		r.charging = true
 		c := float64(r.maxCurrent(r.phases))
@@ -241,23 +232,25 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 		surplus += in.BoostW
 	}
 
-	if !fixed && in.CanSwitch {
-		if !r.charging && in.Mode == config.ModePV {
+	// Phasenautomatik nur im Modus PV. Min. Ladeleistung bleibt 3-phasig
+	// (Mindestleistung wie in Loxone eingestellt). Seit dem Test 16.12.
+	// klappen beide Richtungen auch mitten in der Ladung.
+	if !fixed && in.CanSwitch && in.Mode == config.ModeMin && r.phases != 3 {
+		r.doSwitch(in.Now, 3)
+		ev = append(ev, "Phasenwechsel 1 → 3 (Min. Ladeleistung)")
+	}
+	if !fixed && in.CanSwitch && in.Mode == config.ModePV {
+		if !r.charging {
 			// Vor dem Start einfach die passende Phasenzahl waehlen.
 			want := 1
-			if surplus >= float64(r.ctl.To3PhaseW) && !r.only1 {
+			if surplus >= float64(r.ctl.To3PhaseW) {
 				want = 3
 			}
 			r.phases = want
 			r.upSince, r.downSince = time.Time{}, time.Time{}
 		} else if r.phases == 1 {
 			r.downSince = time.Time{}
-			if r.only1 {
-				r.upSince = time.Time{}
-				if surplus >= float64(r.ctl.To3PhaseW) && reason == "" {
-					reason = "3 Phasen erst wieder nach dem Abstecken"
-				}
-			} else if held(surplus >= float64(r.ctl.To3PhaseW), &r.upSince, in.Now, secs(r.ctl.To3PhaseDelayS)) {
+			if held(surplus >= float64(r.ctl.To3PhaseW), &r.upSince, in.Now, secs(r.ctl.To3PhaseDelayS)) {
 				if ok, why := r.switchAllowed(in.Now); ok {
 					r.doSwitch(in.Now, 3)
 					ev = append(ev, fmt.Sprintf("Phasenwechsel 1 → 3 (Überschuss %.0f W ≥ %d W seit %d s)", surplus, r.ctl.To3PhaseW, r.ctl.To3PhaseDelayS))
@@ -291,6 +284,9 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 	if in.Mode == config.ModeMin {
 		r.charging = true
 		c := clampInt(pvA, in.MinCurrent, maxA)
+		if !in.SurplusValid && strings.HasPrefix(reason, "kein gültiger") {
+			reason = fmt.Sprintf("Mindeststrom %d A (ohne gültigen Überschuss)", in.MinCurrent)
+		}
 		if reason == "" {
 			if pvA > in.MinCurrent {
 				reason = fmt.Sprintf("Mindeststrom + Überschuss (%.0f W)", surplus)
@@ -303,7 +299,7 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 
 	// Modus PV-Ueberschuss
 	need := r.wattsFor(r.ch.MinCurrent, p)
-	if !fixed && in.CanSwitch && p == 3 {
+	if !fixed && in.CanSwitch && p == 3 && in.Mode == config.ModePV {
 		// Erst auf 1 Phase zurueck (Phasenwechsel oben), nicht pausieren.
 		need = r.wattsFor(r.ch.MinCurrent, 1)
 	}

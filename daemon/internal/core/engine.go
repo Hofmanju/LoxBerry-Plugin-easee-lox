@@ -112,6 +112,10 @@ type Engine struct {
 
 	// Regler
 	reg     *regulator
+	// shadow: Trockenlauf der Phasenautomatik (control.phase_auto = dry).
+	// Rechnet mit denselben Werten, schaltet aber nichts.
+	shadow       *regulator
+	shadowTarget Target
 	target  Target
 	sent    sentState
 	control EaseeControl
@@ -150,6 +154,7 @@ func New(cfg *config.Config, paths Paths) *Engine {
 		batteryFirst: true,
 		avg:          newAvgWindow(cfg.Control.AverageS / cfg.Control.LoopS),
 		reg:          newRegulator(cfg.Control, cfg.Charging),
+		shadow:       newRegulator(cfg.Control, cfg.Charging),
 		mqttState:    "nicht verbunden",
 		published:    map[string]string{},
 		done:         make(chan struct{}),
@@ -158,6 +163,19 @@ func New(cfg *config.Config, paths Paths) *Engine {
 }
 
 func (e *Engine) topic(s string) string { return e.cfg.MQTT.TopicPrefix + s }
+
+// phaseSetting: Phasenvorgabe fuer den Regler. Mit Phasenautomatik live
+// entscheidet der Regler selbst (0), sonst gilt set/phases; "automatisch"
+// (0) heisst ohne Live-Automatik fest 3 Phasen.
+func (e *Engine) phaseSetting() int {
+	if e.cfg.Control.PhaseAuto == "live" {
+		return 0
+	}
+	if p := e.settings.Phases; p == 1 || p == 3 {
+		return p
+	}
+	return 3
+}
 
 // ── MQTT ────────────────────────────────────────────────────────────────
 
@@ -759,7 +777,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		Mode:         e.settings.Mode,
 		MinCurrent:   e.settings.MinCurrent,
 		Manual:       e.settings.ManualCurrent,
-		PhaseSetting: e.settings.Phases,
+		PhaseSetting: e.phaseSetting(),
 		CarConnected: connected,
 		SurplusValid: e.surplusValid,
 		Surplus:      e.surplusAvg,
@@ -773,6 +791,29 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	old := e.target
 	t, events := e.reg.step(in)
 	e.target = t
+	if e.cfg.Control.PhaseAuto == "dry" {
+		// Was wuerde die Automatik tun? Nur protokollieren.
+		sin := in
+		sin.PhaseSetting = 0
+		sin.CanSwitch = mode == "dry" || (e.cfg.Control.PhaseSwitchMethod == "circuit" && e.phaseMode == 2)
+		st, sev := e.shadow.step(sin)
+		prev := e.shadowTarget
+		e.shadowTarget = st
+		for _, ev := range sev {
+			if strings.HasPrefix(ev, "Phasenwechsel") {
+				events = append(events, "Trockenlauf Phasenautomatik: würde "+ev+fmt.Sprintf(" (dann %s A)", fmtA(st.Current)))
+			}
+		}
+		if (st.Charge != prev.Charge || st.Phases != prev.Phases) && (st.Charge != t.Charge || (st.Charge && st.Phases != t.Phases)) {
+			if st.Charge {
+				events = append(events, fmt.Sprintf("Trockenlauf Phasenautomatik: würde %d-phasig mit %s A laden (%s)", st.Phases, fmtA(st.Current), st.Reason))
+			} else {
+				events = append(events, "Trockenlauf Phasenautomatik: würde pausieren ("+st.Reason+")")
+			}
+		}
+	} else {
+		e.shadowTarget = Target{}
+	}
 	if !connected {
 		e.sent = sentState{}
 		e.sessionCharged, e.kicks, e.lastKick, e.waitingSince = false, 0, time.Time{}, time.Time{}
@@ -1071,6 +1112,7 @@ func (e *Engine) stateValues() map[string]string {
 		"phases_setting":          itoa(s.Phases),
 		"battery_priority_active": btoa(e.batteryFirst),
 		"phase_switches_today":    itoa(e.reg.SwitchesToday(time.Now())),
+		"phase_auto":              e.cfg.Control.PhaseAuto,
 	}
 	if e.opModeKnown {
 		v["car_connected"] = btoa(carConnected(e.opMode))
@@ -1185,9 +1227,19 @@ type liveBox struct {
 }
 
 type liveControl struct {
-	Mode   string    `json:"mode"`
-	Target Target    `json:"target"`
-	Sent   sentState `json:"sent"`
+	Mode      string    `json:"mode"`
+	Target    Target    `json:"target"`
+	Sent      sentState `json:"sent"`
+	PhaseAuto string    `json:"phase_auto"`
+	// Shadow: Ergebnis der Phasenautomatik im Trockenlauf.
+	Shadow *Target `json:"phase_auto_dry,omitempty"`
+}
+
+func shadowPtr(t Target, mode string) *Target {
+	if mode != "dry" {
+		return nil
+	}
+	return &t
 }
 
 type liveSurplus struct {
@@ -1265,7 +1317,7 @@ func (e *Engine) writeLive(now time.Time) {
 		MQTT:       e.mqttState,
 		State:      state,
 		Settings:   e.settings,
-		Control:    liveControl{Mode: e.cfg.Control.Mode, Target: e.target, Sent: e.sent},
+		Control:    liveControl{Mode: e.cfg.Control.Mode, Target: e.target, Sent: e.sent, PhaseAuto: e.cfg.Control.PhaseAuto, Shadow: shadowPtr(e.shadowTarget, e.cfg.Control.PhaseAuto)},
 		Box: liveBox{
 			PhaseMode: e.phaseMode, OutputPhase: e.outputPhase, Phases: e.phasesLocked(),
 			Currents: e.phaseCurrent, CircuitDynamic: e.circuitDyn, ChargerDynamic: e.dynCurrent,

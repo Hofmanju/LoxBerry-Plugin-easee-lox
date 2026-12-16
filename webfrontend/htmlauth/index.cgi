@@ -446,6 +446,13 @@ print <<'HTML';
     </div>
     <div class="card">
       <div class="card-title">Phasenumschaltung</div>
+      <div class="field" style="max-width:520px"><label>Phasenautomatik (nur Modus PV-Überschuss)</label>
+        <select data-path="control.phase_auto" data-role="none">
+          <option value="off">Aus: Phasen nach Vorgabe set/phases (automatisch = fest 3)</option>
+          <option value="dry">Trockenlauf: protokolliert, was die Automatik täte, Box bleibt bei der Vorgabe</option>
+          <option value="live">Live: Automatik schaltet 1 ↔ 3 Phasen (set/phases wird ignoriert)</option>
+        </select>
+        <div class="hint">Test 16.12.: 20 Wechsel im laufenden Laden ohne Hänger (3→1 ca. 20 s, 1→3 ca. 40 s). Min. Ladeleistung und Max. Ladeleistung laden immer 3-phasig. Die Trockenlauf-Zeilen stehen im Protokoll mit „Trockenlauf Phasenautomatik“.</div></div>
       <div class="hint" style="margin-bottom:14px">1-phasig lädt das Auto mit 1,4–3,7 kW, 3-phasig mit 4,1–11 kW. Dazwischen liegt eine Lücke. Der Regler wechselt deshalb nur, wenn der Überschuss eine Weile klar über bzw. unter einer Schwelle liegt. Beispiel mit Startwerten: 10 min über 4.400 W → 3 Phasen, 5 min unter 4.000 W → 1 Phase.</div>
       <div class="row">
         <div class="field"><label>1 → 3 ab (W)</label><input type="number" data-path="control.to_3phase_w" data-role="none"></div>
@@ -544,7 +551,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.19';
+const UI_BUILD = '0.3.20';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;

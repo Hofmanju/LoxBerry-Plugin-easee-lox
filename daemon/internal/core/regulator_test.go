@@ -185,36 +185,33 @@ func TestRegStartBoost(t *testing.T) {
 	}
 }
 
-func TestRegNoBackTo3InSession(t *testing.T) {
-	s := newSim(t, config.ModeMin)
-	s.in.BoxPhases = 3
-	s.in.BoxCharging = true
-	s.run(0, 10*time.Minute) // wenig Ueberschuss -> 3 -> 1
-	if s.r.phases != 1 || !s.r.only1 {
-		t.Fatalf("1 Phase erwartet, phases=%d only1=%v", s.r.phases, s.r.only1)
+func TestRegPhaseAutoInSession(t *testing.T) {
+	s := newSim(t, config.ModePV)
+	s.in.BoxPhases, s.in.BoxCharging = 3, true
+	s.run(5000, 2*time.Minute) // laedt 3-phasig
+	s.run(3000, 6*time.Minute) // wenig Ueberschuss -> 3 -> 1 ohne Pause
+	if s.r.phases != 1 || !s.r.charging {
+		t.Fatalf("1 Phase ohne Pause erwartet, phases=%d charging=%v", s.r.phases, s.r.charging)
 	}
-	tg := s.run(8000, 60*time.Minute)
-	if tg.Phases != 1 || tg.Current != 16 || !strings.Contains(tg.Reason, "nach dem Abstecken") {
-		t.Fatalf("muss in der Sitzung 1-phasig bleiben: %+v", tg)
+	// Test 16.12.: 1 -> 3 klappt auch in der laufenden Sitzung
+	s.run(6000, 20*time.Minute)
+	if tg := s.run(6000, 0); tg.Phases != 3 {
+		t.Fatalf("zurueck auf 3 Phasen in der Sitzung erwartet: %+v", tg)
 	}
-	s.in.Mode = config.ModeMax
-	if tg := s.run(8000, 0); tg.Phases != 1 {
-		t.Fatalf("Max darf in der Sitzung nicht auf 3: %+v", tg)
-	}
-	// Abstecken, neu anstecken -> wieder 3 Phasen moeglich
-	s.in.CarConnected = false
-	s.run(0, 0)
-	s.in.CarConnected, s.in.BoxPhases = true, 3
-	if tg := s.run(8000, 0); tg.Phases != 3 {
-		t.Fatalf("neue Sitzung 3-phasig erwartet: %+v", tg)
+	// Min. Ladeleistung bleibt 3-phasig
+	s2 := newSim(t, config.ModeMin)
+	s2.in.BoxPhases, s2.in.BoxCharging = 3, true
+	if tg := s2.run(0, 30*time.Minute); tg.Phases != 3 || tg.Current != 6 {
+		t.Fatalf("Min bleibt 3-phasig 6 A: %+v", tg)
 	}
 }
 
 func TestRegRestartDuring1Phase(t *testing.T) {
 	s := newSim(t, config.ModeMax)
 	s.in.BoxPhases, s.in.BoxCharging = 1, true
-	if tg := s.run(8000, 30*time.Minute); tg.Phases != 1 || tg.Current != 16 {
-		t.Fatalf("nach Neustart 1-phasig bleiben: %+v", tg)
+	// Seit 16.12.: Max schaltet auch in der Sitzung auf 3 Phasen
+	if tg := s.run(8000, 30*time.Minute); tg.Phases != 3 || tg.Current != 16 {
+		t.Fatalf("Max auf 3 Phasen erwartet: %+v", tg)
 	}
 }
 
