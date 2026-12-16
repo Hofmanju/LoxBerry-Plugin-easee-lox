@@ -933,6 +933,17 @@ func atoa1(f float64) string {
 	return strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64)
 }
 
+func targetKW(t Target, voltage int) float64 {
+	if !t.Charge {
+		return 0
+	}
+	p := t.Phases
+	if p != 1 {
+		p = 3
+	}
+	return t.Current * float64(p*voltage) / 1000
+}
+
 func ftoa(f float64, prec int) string {
 	return strconv.FormatFloat(f, 'f', prec, 64)
 }
@@ -950,15 +961,18 @@ func (e *Engine) stateValues() map[string]string {
 	code, text := e.statusLocked()
 	s := e.settings
 	v := map[string]string{
-		"mode":                    itoa(s.Mode),
-		"mode_name":               config.ModeNames[s.Mode],
-		"status":                  text,
-		"status_code":             itoa(code),
-		"control":                 controlText(e.cfg.Control.Mode),
-		"control_reason":          e.target.Reason,
-		"target_charge":           btoa(e.target.Charge),
-		"target_current_a":        atoa1(e.target.Current),
-		"target_phases":           itoa(e.target.Phases),
+		"mode":             itoa(s.Mode),
+		"mode_name":        config.ModeNames[s.Mode],
+		"status":           text,
+		"status_code":      itoa(code),
+		"control":          controlText(e.cfg.Control.Mode),
+		"control_reason":   e.target.Reason,
+		"target_charge":    btoa(e.target.Charge),
+		"target_current_a": atoa1(e.target.Current),
+		"target_phases":    itoa(e.target.Phases),
+		// Freigegebene Leistung (kW) fuer den Loxone-Wallbox-Baustein
+		// (Eingang Modus-Wert PV), damit dort das echte Limit steht.
+		"target_kw":               ftoa(targetKW(e.target, e.cfg.Charging.Voltage), 2),
 		"min_current":             itoa(s.MinCurrent),
 		"manual_current":          atoa1(s.ManualCurrent),
 		"battery_priority":        btoa(s.BatteryPriority),

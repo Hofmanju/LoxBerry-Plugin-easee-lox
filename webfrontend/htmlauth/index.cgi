@@ -395,7 +395,7 @@ print <<'HTML';
       </div>
       <div class="row">
         <div class="field"><label>Netzspannung (V)</label><input type="number" data-path="charging.voltage" data-role="none"></div>
-        <div class="field"><label>Reserve (W)</label><input type="number" data-path="charging.reserve_w" data-role="none" min="0"></div>
+        <div class="field"><label>Reserve (W)</label><input type="number" data-path="charging.reserve_w" data-role="none" min="-1000" max="2000"></div>
         <div class="field"><label>Hysterese Batterievorrang (%)</label><input type="number" data-path="charging.battery_hysteresis" data-role="none" min="0" max="20"></div>
       </div>
     </div>
@@ -529,7 +529,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.15';
+const UI_BUILD = '0.3.16';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -1069,7 +1069,7 @@ const HELP = {
   'charging.max_current_1p': {t: 'Höchster Strom, den dein Auto auf einer Phase zieht (Skoda meist 16 A = 3,7 kW). Mehr Überschuss braucht 3 Phasen.'},
   'charging.max_current_3p': {t: 'Obergrenze bei 3 Phasen. 16 A = 11 kW. Nicht höher als die Absicherung der Wallbox.'},
   'charging.voltage': {t: 'Nur zum Umrechnen von Watt in Ampere. 230 V passt fast immer.'},
-  'charging.reserve_w': {t: 'Dieser Teil des Überschusses wird nie ans Auto gegeben, damit bei einer Wolke nicht sofort Netzstrom fließt. Größer = weniger Netzbezug, aber langsameres Laden.'},
+  'charging.reserve_w': {t: 'Dieser Teil des Überschusses wird nie ans Auto gegeben, damit bei einer Wolke nicht sofort Netzstrom fließt. Größer = weniger Netzbezug, aber langsameres Laden. Negativ (z. B. -300) = so viel Netzbezug zulassen, damit die nächste Ampere-Stufe früher kommt und weniger eingespeist wird.'},
   'charging.battery_hysteresis': {t: 'Der Batterievorrang endet bei der SoC-Schwelle und beginnt erst wieder, wenn der SoC um diesen Wert darunter fällt. Beispiel Schwelle 90 %, Hysterese 3 %: Vorrang aus ab 90 %, wieder an unter 87 %.'},
   'charging.default_mode': {t: 'Modus nach der ersten Installation, bis Loxone einen setzt.'},
   'charging.default_min_current': {t: 'Strom im Modus „Min. Ladeleistung“, bis Loxone einen anderen Wert schickt.'},
