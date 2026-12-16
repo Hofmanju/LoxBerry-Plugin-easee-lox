@@ -640,13 +640,21 @@ func (e *Engine) tick(now time.Time) {
 		}
 		e.spielraumW = spiel
 		in.BoostW = 0
-		if !e.loxRec.fresh(now, stale) {
-			e.surplusValid, e.surplusReason = false, "keine aktuelle Empfehlung von Loxone (in/recommend_kw)"
+		// Loxone sendet die Empfehlung nur bei Aenderung (retained). Mit
+		// aktueller Netzmessung greift die Sicherung unten, dann gilt der
+		// letzte Wert unbegrenzt; ohne Netzmessung nur, solange er frisch ist.
+		gridOK := e.grid.fresh(now, stale)
+		if e.loxRec.t.IsZero() || e.loxRec.err != "" {
+			e.surplusValid, e.surplusReason = false, "noch keine Empfehlung von Loxone (in/recommend_kw)"
+			break
+		}
+		if !gridOK && !e.loxRec.fresh(now, stale) {
+			e.surplusValid, e.surplusReason = false, "Empfehlung veraltet und keine aktuelle Netzleistung"
 			break
 		}
 		avail := e.loxRec.v*1000 + spiel
 		e.batteryShare = 0
-		if e.grid.fresh(now, stale) {
+		if gridOK {
 			// Sicherung: Netzbezug plus Akku-Entladung duerfen den
 			// Spielraum nicht uebersteigen, sonst sofort absenken.
 			in.GridW, in.ReserveW = e.grid.v, 0

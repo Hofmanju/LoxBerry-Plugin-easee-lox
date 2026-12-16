@@ -329,4 +329,15 @@ func TestEngineRecommend(t *testing.T) {
 	if e.surplusNow != 4700 {
 		t.Fatalf("Netzbezug: %v", e.surplusNow)
 	}
+	// Empfehlung alt (Loxone sendet nur bei Aenderung): gilt weiter, solange Netz frisch
+	e.loxRec.t = time.Now().Add(-time.Hour)
+	e.tick(time.Now())
+	if !e.surplusValid || e.surplusNow != 4700 {
+		t.Fatalf("alte Empfehlung mit Netz: %v %v", e.surplusValid, e.surplusNow)
+	}
+	e.grid.t = time.Now().Add(-time.Hour)
+	e.tick(time.Now())
+	if e.surplusValid {
+		t.Fatal("alte Empfehlung ohne Netz muss ungueltig sein")
+	}
 }
