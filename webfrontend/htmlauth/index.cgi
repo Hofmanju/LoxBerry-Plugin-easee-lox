@@ -273,6 +273,8 @@ print <<'HTML';
       <div class="row">
         <div class="field"><label>Akku-Zuschuss ab SoC (%)</label>
           <input type="number" id="set-battery_boost_soc" min="50" max="100" step="1" data-role="none" onchange="sendSet('battery_boost_soc')"></div>
+        <div class="field"><label>Spielraum über Loxone-Empfehlung (W)</label>
+          <input type="number" id="set-tolerance_w" min="0" max="2000" step="50" data-role="none" onchange="sendSet('tolerance_w')"></div>
         <div class="field"><label>Max. Akku-Zuschuss (W, 0 = aus)</label>
           <input type="number" id="set-battery_boost_w" min="0" max="3000" step="50" data-role="none" onchange="sendSet('battery_boost_w')"></div>
       </div>
@@ -340,6 +342,7 @@ print <<'HTML';
         <select data-path="sources.surplus_mode" id="surplus_mode" data-role="none" onchange="applySourceVisibility()">
           <option value="grid">Selbst berechnen aus Netzleistung (empfohlen)</option>
           <option value="loxone">Loxone schickt den fertigen Überschuss (in/surplus_w)</option>
+          <option value="recommend">Empfehlung des Loxone-Energiemanagers + Spielraum (in/recommend_kw)</option>
         </select></div>
       <div class="hint">verfügbar = −Netzleistung + Ladeleistung Wallbox + Batterieanteil − Reserve. Gemittelt über die Zeit von der Seite Regelung.</div>
       <div class="field" style="max-width:260px; margin-top:14px"><label>Wert gilt als ausgefallen nach (s)</label><input type="number" data-path="sources.stale_after_s" data-role="none" min="10"></div>
@@ -422,6 +425,7 @@ print <<'HTML';
       <div class="row">
         <div class="field"><label>Akku-Zuschuss ab SoC (%)</label><input type="number" data-path="charging.battery_boost_soc" data-role="none" min="50" max="100"></div>
         <div class="field"><label>Max. Akku-Zuschuss (W)</label><input type="number" data-path="charging.battery_boost_w" data-role="none" min="0" max="3000" step="50"></div>
+        <div class="field"><label>Spielraum über Empfehlung (W)</label><input type="number" data-path="charging.tolerance_w" data-role="none" min="0" max="2000" step="50"></div>
       </div>
     </div>
     <div class="card">
@@ -540,7 +544,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.17';
+const UI_BUILD = '0.3.18';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -792,7 +796,7 @@ function renderSourceCards() {
 }
 function applySourceVisibility() {
   const surplus = byId('surplus_mode').value, car = byId('car_soc_mode').value;
-  byId('srccard-grid_power').style.display = surplus === 'grid' ? '' : 'none';
+  byId('srccard-grid_power').style.display = surplus !== 'loxone' ? '' : 'none';
   byId('srccard-car_soc').style.display = car === 'topic' ? '' : 'none';
   byId('car-soc-loxone').style.display = car === 'loxone' ? '' : 'none';
 }
@@ -939,7 +943,7 @@ function applyLive(r) {
   byId('t-lastobs').textContent = l.last_observation ? 'letzter Wert ' + new Date(l.last_observation).toLocaleTimeString('de-DE') : '';
 
   const s = l.settings || {};
-  ['min_current', 'manual_current', 'phases', 'battery_boost_soc', 'battery_boost_w'].forEach(k => { const el = byId('set-' + k); if (document.activeElement !== el && s[k] !== undefined) el.value = s[k]; });
+  ['min_current', 'manual_current', 'phases', 'battery_boost_soc', 'battery_boost_w', 'tolerance_w'].forEach(k => { const el = byId('set-' + k); if (document.activeElement !== el && s[k] !== undefined) el.value = s[k]; });
   byId('set-battery_priority').dataset.checked = s.battery_priority ? 'true' : 'false';
   const th = byId('set-battery_soc_threshold');
   if (document.activeElement !== th && s.battery_soc_threshold) { th.value = s.battery_soc_threshold; byId('set-threshold-label').textContent = s.battery_soc_threshold + ' %'; }
@@ -1046,7 +1050,7 @@ const BRIDGE_TOPICS = [['status', 'online/offline'], ['signalr', 'connected/disc
 const SET_TOPICS = [
   ['set/mode', 'Lademodus', 'analog', '1–4'], ['set/min_current', 'Mindeststrom', 'analog', '6–32 A'],
   ['set/manual_current', 'Strom Manuell', 'analog', '6–32 A'], ['set/battery_priority', 'Batterievorrang', 'bool', '0/1'],
-  ['set/battery_soc_threshold', 'SoC-Schwelle', 'analog', '80–100 %'], ['set/battery_boost_soc', 'Akku-Zuschuss ab SoC', 'analog', '50–100 %'], ['set/battery_boost_w', 'Max. Akku-Zuschuss', 'analog', '0–3000 W'], ['set/phases', 'Phasen', 'analog', '0 auto, 1, 3'],
+  ['set/battery_soc_threshold', 'SoC-Schwelle', 'analog', '80–100 %'], ['set/battery_boost_soc', 'Akku-Zuschuss ab SoC', 'analog', '50–100 %'], ['set/battery_boost_w', 'Max. Akku-Zuschuss / erhöhter Spielraum', 'analog', '0–3000 W'], ['set/tolerance_w', 'Spielraum über Empfehlung', 'analog', '0–2000 W'], ['in/recommend_kw', 'Empfehlung Energiemanager (Quelle „Empfehlung“)', 'analog', 'kW'], ['set/phases', 'Phasen', 'analog', '0 auto, 1, 3'],
   ['in/grid_w', 'Netzleistung (wenn kein Topic eingetragen)', 'analog', 'W, Bezug +'], ['in/battery_soc', 'Batterie-SoC (wenn kein Topic)', 'analog', '0–100 %'], ['in/battery_w', 'Batterieleistung (wenn kein Topic)', 'analog', 'W, Laden +'], ['in/car_soc', 'Auto-SoC', 'analog', '0–100 %'], ['in/surplus_w', 'Überschuss (nur wenn Loxone rechnet)', 'analog', 'W'],
 ];
 function roCell(v, title) {
@@ -1087,6 +1091,7 @@ const HELP = {
   'charging.default_manual_current': {t: 'Strom im Modus „Manuell“, bis Loxone einen anderen Wert schickt.'},
   'charging.battery_priority': {t: 'An: Die BYD wird zuerst bis zur SoC-Schwelle geladen, erst danach bekommt das Auto ihren Anteil.'},
   'charging.battery_boost_soc': {t: 'Startwert: ab diesem Ladestand des Heimspeichers darf er der Wallbox bis zum Zuschuss aushelfen, damit die nächste Ampere-Stufe kommt statt einzuspeisen.'},
+  'charging.tolerance_w': {t: 'Nur bei Quelle „Empfehlung des Energiemanagers“: so viel darf die Wallbox über der Loxone-Empfehlung liegen, um die nächste Ampere-Stufe zu erreichen. Ab der Zuschuss-Schwelle gilt stattdessen der Akku-Zuschuss als erhöhter Spielraum.'},
   'charging.battery_boost_w': {t: 'Startwert: so viel darf der Heimspeicher höchstens dazugeben (eine Ampere-Stufe 3-phasig ≈ 690 W). 0 = aus.'},
   'charging.battery_soc_threshold': {t: 'Ab diesem Ladestand der BYD darf das Auto die Ladeleistung der Batterie mitnutzen (80–100 %).'},
   'charging.phases': {t: '„automatisch“ lässt den Regler zwischen 1 und 3 Phasen wählen. Fest 1 oder 3 z. B. für Tests.'},

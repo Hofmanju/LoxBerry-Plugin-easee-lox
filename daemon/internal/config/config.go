@@ -83,6 +83,9 @@ type ChargingConfig struct {
 	BatteryHysteresis    int  `json:"battery_hysteresis"`
 	// BatteryBoostW: Akku-Zuschuss ueber der Schwelle (W), 0 = aus.
 	BatteryBoostW int `json:"battery_boost_w"`
+	// ToleranceW: Spielraum ueber der Loxone-Empfehlung (Quelle
+	// "recommend") unterhalb der Zuschuss-Schwelle.
+	ToleranceW int `json:"tolerance_w"`
 	// BatteryBoostSoC: ab diesem Akku-SoC (%) gilt der Zuschuss.
 	BatteryBoostSoC int `json:"battery_boost_soc"`
 	Phases          int `json:"phases"` // 0 = automatisch, 1, 3
@@ -136,7 +139,7 @@ func Defaults() Config {
 		Charging: ChargingConfig{
 			Voltage: 230, MinCurrent: 6, MaxCurrent1P: 16, MaxCurrent3P: 16, ReserveW: 200,
 			DefaultMode: ModePV, DefaultMinCurrent: 6, DefaultManualCurrent: 10,
-			BatteryPriority: true, BatterySoCThreshold: 90, BatteryHysteresis: 3, BatteryBoostW: 700, BatteryBoostSoC: 90, Phases: 0,
+			BatteryPriority: true, BatterySoCThreshold: 90, BatteryHysteresis: 3, BatteryBoostW: 700, BatteryBoostSoC: 90, ToleranceW: 200, Phases: 0,
 		},
 		Control: ControlConfig{
 			Mode: "dry", LoopS: 10, AverageS: 60, SendIntervalS: 30,
@@ -207,7 +210,7 @@ func (c *Config) normalize() {
 			s.Factor = 1
 		}
 	}
-	if c.Sources.SurplusMode != "loxone" {
+	if c.Sources.SurplusMode != "loxone" && c.Sources.SurplusMode != "recommend" {
 		c.Sources.SurplusMode = "grid"
 	}
 	switch c.Sources.CarSoCMode {
@@ -231,6 +234,9 @@ func (c *Config) normalize() {
 	ch.DefaultMinCurrent = clamp(ch.DefaultMinCurrent, ch.MinCurrent, ch.MaxCurrent3P, ch.MinCurrent)
 	ch.DefaultManualCurrent = clamp(ch.DefaultManualCurrent, ch.MinCurrent, ch.MaxCurrent3P, 10)
 	ch.BatterySoCThreshold = clamp(ch.BatterySoCThreshold, 80, 100, 90)
+	if ch.ToleranceW < 0 || ch.ToleranceW > 2000 {
+		ch.ToleranceW = 200
+	}
 	if ch.BatteryBoostSoC < 50 || ch.BatteryBoostSoC > 100 {
 		ch.BatteryBoostSoC = 90
 	}

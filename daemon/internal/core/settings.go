@@ -18,6 +18,7 @@ type Settings struct {
 	BatterySoCThreshold int     `json:"battery_soc_threshold"`
 	BatteryBoostW       int     `json:"battery_boost_w"`   // Akku-Zuschuss in W, 0 = aus
 	BatteryBoostSoC     int     `json:"battery_boost_soc"` // ab diesem SoC (%)
+	ToleranceW          int     `json:"tolerance_w"`       // Spielraum ueber der Loxone-Empfehlung
 	Phases              int     `json:"phases"`
 }
 
@@ -30,6 +31,7 @@ func defaultSettings(c *config.Config) Settings {
 		BatterySoCThreshold: c.Charging.BatterySoCThreshold,
 		BatteryBoostW:       c.Charging.BatteryBoostW,
 		BatteryBoostSoC:     c.Charging.BatteryBoostSoC,
+		ToleranceW:          c.Charging.ToleranceW,
 		Phases:              c.Charging.Phases,
 	}
 }
@@ -57,6 +59,9 @@ func (s Settings) sanitize(c *config.Config) Settings {
 	}
 	if s.BatteryBoostSoC < 50 || s.BatteryBoostSoC > 100 {
 		s.BatteryBoostSoC = d.BatteryBoostSoC
+	}
+	if s.ToleranceW < 0 || s.ToleranceW > 2000 {
+		s.ToleranceW = d.ToleranceW
 	}
 	if s.BatteryBoostW < 0 || s.BatteryBoostW > 3000 {
 		s.BatteryBoostW = d.BatteryBoostW

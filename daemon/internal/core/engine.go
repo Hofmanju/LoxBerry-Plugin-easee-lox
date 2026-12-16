@@ -86,6 +86,7 @@ type Engine struct {
 	signalr      string  // connected/disconnected
 	boostW       float64 // Akku-Zuschuss in diesem Takt (0 = aus)
 	boostOn      bool
+	spielraumW   float64 // aktiver Spielraum ueber der Loxone-Empfehlung
 	lastObsTime  time.Time
 	opMode       int
 	opModeKnown  bool
@@ -98,12 +99,12 @@ type Engine struct {
 	phaseCurrent [3]float64 // T3, T4, T5 = L1..L3
 
 	// Quellen
-	grid, batSoC, batPower, carSoC, loxSurplus sample
-	batteryFirst                               bool
-	avg                                        *avgWindow
-	surplusNow, surplusAvg, batteryShare       float64
-	surplusValid                               bool
-	surplusReason                              string
+	grid, batSoC, batPower, carSoC, loxSurplus, loxRec sample
+	batteryFirst                                       bool
+	avg                                                *avgWindow
+	surplusNow, surplusAvg, batteryShare               float64
+	surplusValid                                       bool
+	surplusReason                                      string
 
 	// PV-Anteil der aktuellen Ladung (Naeherung aus Netz-/Batterieleistung)
 	sessPVWh, sessTotalWh float64
@@ -211,6 +212,7 @@ func (e *Engine) subscribe(c mqtt.Client) {
 	sub(e.topic("set/battery_soc_threshold"), e.setHandler("battery_soc_threshold"))
 	sub(e.topic("set/battery_boost_w"), e.setHandler("battery_boost_w"))
 	sub(e.topic("set/battery_boost_soc"), e.setHandler("battery_boost_soc"))
+	sub(e.topic("set/tolerance_w"), e.setHandler("tolerance_w"))
 	sub(e.topic("set/phases"), e.setHandler("phases"))
 	sub(e.topic("cmd/phasetest"), e.phaseTestHandler)
 
@@ -219,6 +221,10 @@ func (e *Engine) subscribe(c mqtt.Client) {
 		sub(e.topic("in/surplus_w"), e.sourceHandler(&e.loxSurplus, config.Source{Factor: 1}))
 	} else {
 		e.subSource(sub, s.GridPower, "in/grid_w", &e.grid)
+	}
+	if s.SurplusMode == "recommend" {
+		// Empfehlung des Loxone-Energiemanagers fuer die Wallbox in kW.
+		sub(e.topic("in/recommend_kw"), e.sourceHandler(&e.loxRec, config.Source{Factor: 1}))
 	}
 	// Leeres Topic: der Wert kommt von Loxone ueber <prefix>in/...
 	e.subSource(sub, s.BatterySoC, "in/battery_soc", &e.batSoC)
@@ -344,6 +350,12 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			}
 		case "battery_priority":
 			s.BatteryPriority = v != 0
+		case "tolerance_w":
+			if v >= 0 && v <= 2000 {
+				s.ToleranceW = v
+			} else {
+				problem = "erlaubt 0-2000 W"
+			}
 		case "battery_boost_soc":
 			if v >= 50 && v <= 100 {
 				s.BatteryBoostSoC = v
@@ -402,6 +414,8 @@ func settingText(name string, o, n Settings) string {
 		return fmt.Sprintf("Strom Manuell %s → %s A", fmtA(o.ManualCurrent), fmtA(n.ManualCurrent))
 	case "battery_priority":
 		return fmt.Sprintf("Batterievorrang %s", onOff(n.BatteryPriority))
+	case "tolerance_w":
+		return fmt.Sprintf("Spielraum %d → %d W", o.ToleranceW, n.ToleranceW)
 	case "battery_boost_w":
 		return fmt.Sprintf("Akku-Zuschuss %d → %d W", o.BatteryBoostW, n.BatteryBoostW)
 	case "battery_boost_soc":
@@ -614,7 +628,36 @@ func (e *Engine) tick(now time.Time) {
 	in.BoostW = e.boostW
 
 	e.surplusReason = ""
+	e.spielraumW = 0
 	switch {
+	case e.cfg.Sources.SurplusMode == "recommend":
+		// Loxone-Empfehlung + Spielraum. Batterievorrang macht Loxone,
+		// ab der Zuschuss-Schwelle gilt der erhoehte Spielraum.
+		e.batteryFirst, firstChanged = false, false
+		spiel := float64(e.settings.ToleranceW)
+		if e.boostOn {
+			spiel = e.boostW
+		}
+		e.spielraumW = spiel
+		in.BoostW = 0
+		if !e.loxRec.fresh(now, stale) {
+			e.surplusValid, e.surplusReason = false, "keine aktuelle Empfehlung von Loxone (in/recommend_kw)"
+			break
+		}
+		avail := e.loxRec.v*1000 + spiel
+		e.batteryShare = 0
+		if e.grid.fresh(now, stale) {
+			// Sicherung: Netzbezug plus Akku-Entladung duerfen den
+			// Spielraum nicht uebersteigen, sonst sofort absenken.
+			in.GridW, in.ReserveW = e.grid.v, 0
+			own, share := Surplus(in, false)
+			e.batteryShare = share
+			if own+spiel < avail {
+				avail = own + spiel
+			}
+		}
+		e.surplusNow, e.surplusValid = avail, true
+		e.boostW = 0
 	case e.cfg.Sources.SurplusMode == "loxone":
 		if e.loxSurplus.fresh(now, stale) {
 			e.surplusNow, e.batteryShare, e.surplusValid = e.loxSurplus.v, 0, true
@@ -1014,7 +1057,9 @@ func (e *Engine) stateValues() map[string]string {
 		"battery_soc_threshold":   itoa(s.BatterySoCThreshold),
 		"battery_boost_w":         itoa(s.BatteryBoostW),
 		"battery_boost_soc":       itoa(s.BatteryBoostSoC),
-		"battery_boost_active":    btoa(e.boostW > 0),
+		"tolerance_w":             itoa(s.ToleranceW),
+		"spielraum_w":             ftoa(e.spielraumW, 0),
+		"battery_boost_active":    btoa(e.boostOn),
 		"phases_setting":          itoa(s.Phases),
 		"battery_priority_active": btoa(e.batteryFirst),
 		"phase_switches_today":    itoa(e.reg.SwitchesToday(time.Now())),
@@ -1230,6 +1275,7 @@ func (e *Engine) writeLive(now time.Time) {
 			"battery_power": srcAge(e.sourceTopic(s.BatteryPower, "in/battery_w"), e.batPower, socStale(stale)),
 			"car_soc":       srcAge(carTopic, e.carSoC, socStale(stale)),
 			"surplus":       src(e.topic("in/surplus_w"), e.loxSurplus),
+			"recommend":     src(e.topic("in/recommend_kw"), e.loxRec),
 		},
 	}
 	if !e.lastObsTime.IsZero() {

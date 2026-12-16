@@ -302,3 +302,31 @@ func TestEngineBoostThreshold(t *testing.T) {
 		}
 	}
 }
+
+func TestEngineRecommend(t *testing.T) {
+	e, _ := testEngine(t)
+	e.cfg.Sources.SurplusMode = "recommend"
+	e.settings.ToleranceW, e.settings.BatteryBoostW, e.settings.BatteryBoostSoC = 200, 700, 90
+	s := e.cfg.Sources
+	e.sourceHandler(&e.grid, s.GridPower)(nil, fakeMsg{"smartmeter/grid", "-500"})
+	e.sourceHandler(&e.batPower, s.BatteryPower)(nil, fakeMsg{"byd/power", "0"})
+	e.sourceHandler(&e.batSoC, s.BatterySoC)(nil, fakeMsg{"byd/soc", "80"})
+	e.sourceHandler(&e.loxRec, config.Source{Factor: 1})(nil, fakeMsg{"x", "5,3"})
+	e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: obsTotalPowerKW, Value: "5", Timestamp: time.Now()})
+	e.tick(time.Now())
+	// SoC 80: Spielraum 200 -> 5300 + 200 (eigene Messung 500 + 5000 + 200 = 5700 hoeher)
+	if e.surplusNow != 5500 || e.spielraumW != 200 {
+		t.Fatalf("Empfehlung + 200: %v / %v", e.surplusNow, e.spielraumW)
+	}
+	e.sourceHandler(&e.batSoC, s.BatterySoC)(nil, fakeMsg{"byd/soc", "95"})
+	e.tick(time.Now())
+	if e.surplusNow != 6000 || e.spielraumW != 700 {
+		t.Fatalf("ueber Schwelle: 5300 + 700 erwartet, ist %v / %v", e.surplusNow, e.spielraumW)
+	}
+	// Netzbezug 1000 W: Sicherung senkt sofort ab
+	e.sourceHandler(&e.grid, s.GridPower)(nil, fakeMsg{"smartmeter/grid", "1000"})
+	e.tick(time.Now())
+	if e.surplusNow != 4700 {
+		t.Fatalf("Netzbezug: %v", e.surplusNow)
+	}
+}
