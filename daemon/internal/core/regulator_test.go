@@ -270,3 +270,21 @@ func TestRegBoostRoundsUp(t *testing.T) {
 		t.Fatalf("mit Zuschuss 9 A: %+v", tg)
 	}
 }
+
+func TestRegStoppedPausesEveryMode(t *testing.T) {
+	for _, m := range []int{config.ModePV, config.ModeMin, config.ModeMax, config.ModeManual} {
+		s := newSim(t, m)
+		s.in.PhaseSetting, s.in.BoxPhases, s.in.BoxCharging = 3, 3, true
+		s.run(9000, 5*time.Minute)
+		s.in.Stopped = true
+		if tg := s.run(9000, 0); tg.Charge || !strings.Contains(tg.Reason, "nicht erlaubt") {
+			t.Fatalf("Modus %d: Stopp muss pausieren: %+v", m, tg)
+		}
+		s.in.Stopped = false
+		if m != config.ModePV {
+			if tg := s.run(9000, 0); !tg.Charge {
+				t.Fatalf("Modus %d: nach Freigabe sofort laden: %+v", m, tg)
+			}
+		}
+	}
+}

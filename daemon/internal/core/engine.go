@@ -227,6 +227,7 @@ func (e *Engine) subscribe(c mqtt.Client) {
 	sub(e.topic("set/manual_current"), e.setHandler("manual_current"))
 	sub(e.topic("set/manual_kw"), e.setHandler("manual_kw"))
 	sub(e.topic("set/battery_priority"), e.setHandler("battery_priority"))
+	sub(e.topic("set/allow"), e.setHandler("allow"))
 	sub(e.topic("set/battery_soc_threshold"), e.setHandler("battery_soc_threshold"))
 	sub(e.topic("set/battery_boost_w"), e.setHandler("battery_boost_w"))
 	sub(e.topic("set/battery_boost_soc"), e.setHandler("battery_boost_soc"))
@@ -368,6 +369,8 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			}
 		case "battery_priority":
 			s.BatteryPriority = v != 0
+		case "allow":
+			s.Stopped = v == 0
 		case "tolerance_w":
 			if v >= 0 && v <= 2000 {
 				s.ToleranceW = v
@@ -432,6 +435,11 @@ func settingText(name string, o, n Settings) string {
 		return fmt.Sprintf("Strom Manuell %s → %s A", fmtA(o.ManualCurrent), fmtA(n.ManualCurrent))
 	case "battery_priority":
 		return fmt.Sprintf("Batterievorrang %s", onOff(n.BatteryPriority))
+	case "allow":
+		if n.Stopped {
+			return "Loxone: Laden nicht erlaubt (Stopp) → Pause"
+		}
+		return "Loxone: Laden wieder erlaubt"
 	case "tolerance_w":
 		return fmt.Sprintf("Spielraum %d → %d W", o.ToleranceW, n.ToleranceW)
 	case "battery_boost_w":
@@ -778,6 +786,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		MinCurrent:   e.settings.MinCurrent,
 		Manual:       e.settings.ManualCurrent,
 		PhaseSetting: e.phaseSetting(),
+		Stopped:      e.settings.Stopped,
 		CarConnected: connected,
 		SurplusValid: e.surplusValid,
 		Surplus:      e.surplusAvg,
@@ -1113,6 +1122,7 @@ func (e *Engine) stateValues() map[string]string {
 		"battery_priority_active": btoa(e.batteryFirst),
 		"phase_switches_today":    itoa(e.reg.SwitchesToday(time.Now())),
 		"phase_auto":              e.cfg.Control.PhaseAuto,
+		"allow":                   btoa(!s.Stopped),
 	}
 	if e.opModeKnown {
 		v["car_connected"] = btoa(carConnected(e.opMode))

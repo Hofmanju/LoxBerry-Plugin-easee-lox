@@ -20,6 +20,9 @@ type Settings struct {
 	BatteryBoostSoC     int     `json:"battery_boost_soc"` // ab diesem SoC (%)
 	ToleranceW          int     `json:"tolerance_w"`       // Spielraum ueber der Loxone-Empfehlung
 	Phases              int     `json:"phases"`
+	// Stopped: Loxone-Wallbox-Baustein meldet "Laden erlaubt" = 0
+	// (Stopp-Knopf, App-Pause). Pausiert in jedem Modus.
+	Stopped bool `json:"stopped"`
 }
 
 func defaultSettings(c *config.Config) Settings {

@@ -551,7 +551,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.20';
+const UI_BUILD = '0.3.21';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -1057,7 +1057,7 @@ const BRIDGE_TOPICS = [['status', 'online/offline'], ['signalr', 'connected/disc
 const SET_TOPICS = [
   ['set/mode', 'Lademodus', 'analog', '1–4'], ['set/min_current', 'Mindeststrom', 'analog', '6–32 A'],
   ['set/manual_current', 'Strom Manuell', 'analog', '6–32 A'], ['set/battery_priority', 'Batterievorrang', 'bool', '0/1'],
-  ['set/battery_soc_threshold', 'SoC-Schwelle', 'analog', '80–100 %'], ['set/battery_boost_soc', 'Akku-Zuschuss ab SoC', 'analog', '50–100 %'], ['set/battery_boost_w', 'Max. Akku-Zuschuss / erhöhter Spielraum', 'analog', '0–3000 W'], ['set/tolerance_w', 'Spielraum über Empfehlung', 'analog', '0–2000 W'], ['in/recommend_kw', 'Empfehlung Energiemanager (Quelle „Empfehlung“)', 'analog', 'kW'], ['set/phases', 'Phasen', 'analog', '0 auto, 1, 3'],
+  ['set/battery_soc_threshold', 'SoC-Schwelle', 'analog', '80–100 %'], ['set/battery_boost_soc', 'Akku-Zuschuss ab SoC', 'analog', '50–100 %'], ['set/battery_boost_w', 'Max. Akku-Zuschuss / erhöhter Spielraum', 'analog', '0–3000 W'], ['set/tolerance_w', 'Spielraum über Empfehlung', 'analog', '0–2000 W'], ['in/recommend_kw', 'Empfehlung Energiemanager (Quelle „Empfehlung“)', 'analog', 'kW'], ['set/phases', 'Phasen', 'analog', '0 auto, 1, 3'], ['set/allow', 'Laden erlaubt (Wallbox-Baustein, Ausgang „Laden erlaubt“), 0 = Pause in jedem Modus', 'bool', '0/1'],
   ['in/grid_w', 'Netzleistung (wenn kein Topic eingetragen)', 'analog', 'W, Bezug +'], ['in/battery_soc', 'Batterie-SoC (wenn kein Topic)', 'analog', '0–100 %'], ['in/battery_w', 'Batterieleistung (wenn kein Topic)', 'analog', 'W, Laden +'], ['in/car_soc', 'Auto-SoC', 'analog', '0–100 %'], ['in/surplus_w', 'Überschuss (nur wenn Loxone rechnet)', 'analog', 'W'],
 ];
 function roCell(v, title) {

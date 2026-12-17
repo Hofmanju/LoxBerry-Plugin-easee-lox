@@ -30,6 +30,7 @@ type regInput struct {
 	MinCurrent   int     // Vorgabe "Min. Ladeleistung" (state.json)
 	Manual       float64 // Vorgabe "Manuell" in A, 0,1-A-Schritte (state.json)
 	PhaseSetting int     // 0 automatisch, 1, 3
+	Stopped      bool    // Loxone: Laden nicht erlaubt (set/allow = 0)
 	CarConnected bool
 	SurplusValid bool
 	Surplus      float64 // gemittelter Ueberschuss in W (inkl. aktueller Ladeleistung)
@@ -195,6 +196,14 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 
 	modeChanged := r.lastMode != 0 && r.lastMode != in.Mode
 	r.lastMode = in.Mode
+
+	if in.Stopped {
+		// Stopp-Knopf oder App-Pause im Loxone-Wallbox-Baustein: in jedem
+		// Modus sofort unterbrechen. Startet danach wie eine neue Ladung.
+		r.charging = false
+		r.enoughSince, r.lackSince = time.Time{}, time.Time{}
+		return Target{Phases: r.phases, Reason: "Loxone: Laden nicht erlaubt (Stopp)"}, ev
+	}
 
 	fixed := in.PhaseSetting == 1 || in.PhaseSetting == 3
 	if fixed && r.phases != in.PhaseSetting {

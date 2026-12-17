@@ -374,3 +374,15 @@ func TestEnginePhaseAutoDry(t *testing.T) {
 		t.Errorf("Protokoll: %s", log)
 	}
 }
+
+func TestSetAllow(t *testing.T) {
+	e, _ := testEngine(t)
+	e.setHandler("allow")(nil, fakeMsg{"x", "0"})
+	if !e.settings.Stopped || e.stateValues()["allow"] != "0" {
+		t.Fatal("allow 0 muss stoppen")
+	}
+	e.setHandler("allow")(nil, fakeMsg{"x", "1"})
+	if e.settings.Stopped {
+		t.Fatal("allow 1 muss freigeben")
+	}
+}
