@@ -370,7 +370,14 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 		case "battery_priority":
 			s.BatteryPriority = v != 0
 		case "allow":
-			s.Stopped = v == 0
+			// Test 17.12.: der Baustein nimmt "Laden erlaubt" ohne Auto
+			// nach 2 s selbst wieder auf 0. Nur mit angestecktem Auto
+			// auswerten; beim Anstecken wird der Stopp aufgehoben.
+			if v == 0 && !(e.opModeKnown && carConnected(e.opMode)) {
+				problem = "ohne angestecktes Auto ignoriert"
+			} else {
+				s.Stopped = v == 0
+			}
 		case "tolerance_w":
 			if v >= 0 && v <= 2000 {
 				s.ToleranceW = v
@@ -535,6 +542,11 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 			if known && carConnected(old) != carConnected(e.opMode) {
 				if carConnected(e.opMode) {
 					event = "Auto angesteckt"
+					if e.settings.Stopped {
+						e.settings.Stopped = false
+						_ = saveSettings(e.paths.State, e.settings)
+						event += ", Loxone-Stopp aufgehoben (neue Sitzung)"
+					}
 				} else {
 					event = "Auto abgesteckt"
 				}

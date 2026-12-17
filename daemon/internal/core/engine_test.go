@@ -378,11 +378,22 @@ func TestEnginePhaseAutoDry(t *testing.T) {
 func TestSetAllow(t *testing.T) {
 	e, _ := testEngine(t)
 	e.setHandler("allow")(nil, fakeMsg{"x", "0"})
+	if e.settings.Stopped {
+		t.Fatal("ohne Auto ignorieren")
+	}
+	e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: obsOpMode, Value: "2", Timestamp: time.Now()})
+	e.setHandler("allow")(nil, fakeMsg{"x", "0"})
 	if !e.settings.Stopped || e.stateValues()["allow"] != "0" {
 		t.Fatal("allow 0 muss stoppen")
 	}
 	e.setHandler("allow")(nil, fakeMsg{"x", "1"})
 	if e.settings.Stopped {
 		t.Fatal("allow 1 muss freigeben")
+	}
+	e.setHandler("allow")(nil, fakeMsg{"x", "0"})
+	e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: obsOpMode, Value: "1", Timestamp: time.Now()})
+	e.HandleObservation(easee.Observation{ChargerID: "EH123", ID: obsOpMode, Value: "2", Timestamp: time.Now()})
+	if e.settings.Stopped {
+		t.Fatal("Anstecken muss Stopp aufheben")
 	}
 }
