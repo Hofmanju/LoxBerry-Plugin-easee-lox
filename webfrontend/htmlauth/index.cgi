@@ -247,39 +247,13 @@ print <<'HTML';
         <div class="tile"><div class="k">Phasen</div><div class="v" id="t-phases">–</div><div class="s" id="t-phases-s"></div></div>
         <div class="tile"><div class="k">Überschuss Ø</div><div class="v" id="t-surplus">–</div><div class="s" id="t-surplus-s"></div></div>
         <div class="tile"><div class="k">Netz</div><div class="v" id="t-grid">–</div><div class="s">+ Bezug / − Einspeisung</div></div>
-        <div class="tile"><div class="k">Batterie (BYD)</div><div class="v" id="t-bat">–</div><div class="s" id="t-bat-s"></div></div>
-        <div class="tile"><div class="k">Auto-SoC</div><div class="v" id="t-car">–</div><div class="s" id="t-car-s"></div></div>
+        <div class="tile"><div class="k">Hausspeicher</div><div class="v" id="t-bat">–</div><div class="s" id="t-bat-s"></div></div>
+        <div class="tile"><div class="k">Fahrzeug-SoC</div><div class="v" id="t-car">–</div><div class="s" id="t-car-s"></div></div>
         <div class="tile"><div class="k">Diese Ladung</div><div class="v" id="t-session">–</div><div class="s" id="t-pv"></div></div>
         <div class="tile"><div class="k">Zählerstand Box</div><div class="v" id="t-total">–</div><div class="s" id="t-lastobs"></div></div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-title">Vorgaben (wie aus Loxone)</div>
-      <div class="hint" style="margin-bottom:14px">Diese Werte setzt später Loxone über <span class="mono">easeelox/set/...</span>. Auswahl ändern genügt: der Wert gilt sofort, ohne Speichern.</div>
-      <div class="row">
-        <div class="field"><label>Mindeststrom für „Min. Ladeleistung“ (A)</label>
-          <select id="set-min_current" class="amp-select" data-role="none" onchange="sendSet('min_current')"></select></div>
-        <div class="field"><label>Strom für „Manuell“ (A)</label>
-          <select id="set-manual_current" class="amp-select" data-role="none" onchange="sendSet('manual_current')"></select></div>
-        <div class="field"><label>Phasen</label>
-          <select id="set-phases" data-role="none" onchange="sendSet('phases')"><option value="0">automatisch</option><option value="1">fest 1-phasig</option><option value="3">fest 3-phasig</option></select></div>
-      </div>
-      <div class="checkfield"><div class="toggle" id="set-battery_priority" onclick="toggleBatteryPriority()"></div><label onclick="toggleBatteryPriority()">Batterievorrang (BYD lädt zuerst bis zur Schwelle)</label></div>
-      <div class="field"><label>SoC-Schwelle Batterie: <strong id="set-threshold-label">90 %</strong></label>
-        <input type="range" id="set-battery_soc_threshold" min="80" max="100" step="1" data-role="none"
-          oninput="document.getElementById('set-threshold-label').textContent=this.value+' %'" onchange="sendSet('battery_soc_threshold')">
-        <div class="range-scale"><span>80 %</span><span>90 %</span><span>100 %</span></div></div>
-      <div class="row">
-        <div class="field"><label>Akku-Zuschuss ab SoC (%)</label>
-          <input type="number" id="set-battery_boost_soc" min="50" max="100" step="1" data-role="none" onchange="sendSet('battery_boost_soc')"></div>
-        <div class="field"><label>Spielraum über Loxone-Empfehlung (W)</label>
-          <input type="number" id="set-tolerance_w" min="0" max="2000" step="50" data-role="none" onchange="sendSet('tolerance_w')"></div>
-        <div class="field"><label>Max. Akku-Zuschuss (W, 0 = aus)</label>
-          <input type="number" id="set-battery_boost_w" min="0" max="3000" step="50" data-role="none" onchange="sendSet('battery_boost_w')"></div>
-      </div>
-      <div class="hint" id="boost-hint">Ab dieser Schwelle rundet die Regelung auf die nächste Ampere-Stufe auf, wenn dafür höchstens der Zuschuss fehlt. Den Rest liefert der Heimspeicher statt Einspeisung. Aus wieder unter Schwelle minus Hysterese.</div>
-    </div>
   </section>
 
   <!-- ── Konto ─────────────────────────────────────────────────── -->
@@ -340,21 +314,31 @@ print <<'HTML';
       <div class="card-title">Überschuss</div>
       <div class="field" style="max-width:520px"><label>Woher kommt der Überschuss?</label>
         <select data-path="sources.surplus_mode" id="surplus_mode" data-role="none" onchange="applySourceVisibility()">
-          <option value="grid">Selbst berechnen aus Netzleistung (empfohlen)</option>
+          <option value="recommend">Empfehlung des Loxone-Energiemanagers + Spielraum (in/recommend_kw, empfohlen)</option>
+          <option value="grid">Selbst berechnen aus Netzleistung (Rückfall ohne Energiemanager)</option>
           <option value="loxone">Loxone schickt den fertigen Überschuss (in/surplus_w)</option>
-          <option value="recommend">Empfehlung des Loxone-Energiemanagers + Spielraum (in/recommend_kw)</option>
         </select></div>
-      <div class="hint">verfügbar = −Netzleistung + Ladeleistung Wallbox + Batterieanteil − Reserve. Gemittelt über die Zeit von der Seite Regelung.</div>
+      <div class="hint" id="surplus-formula"></div>
       <div class="field" style="max-width:260px; margin-top:14px"><label>Wert gilt als ausgefallen nach (s)</label><input type="number" data-path="sources.stale_after_s" data-role="none" min="10"></div>
     </div>
     <div id="source-cards"></div>
+    <div class="card" id="grid-only-card">
+      <div class="card-title">Nur bei „Selbst berechnen aus Netzleistung“</div>
+      <div class="hint" style="margin-bottom:12px">Mit der Empfehlung des Energiemanagers regelt Loxone den Vorrang des Hausspeichers (MinSoc im Energiemanager). Diese Werte gelten nur im Rückfall. Vorrang und Schwelle wirken sofort, die Reserve nach „Speichern“.</div>
+      <div class="checkfield"><div class="toggle" id="set-battery_priority" onclick="toggleBatteryPriority()"></div><label onclick="toggleBatteryPriority()">Hausspeicher-Vorrang (Hausspeicher lädt zuerst bis zur Schwelle)</label></div>
+      <div class="field"><label>SoC-Schwelle Hausspeicher: <strong id="set-threshold-label">90 %</strong></label>
+        <input type="range" id="set-battery_soc_threshold" min="80" max="100" step="1" data-role="none"
+          oninput="document.getElementById('set-threshold-label').textContent=this.value+' %'" onchange="sendSet('battery_soc_threshold')">
+        <div class="range-scale"><span>80 %</span><span>90 %</span><span>100 %</span></div></div>
+      <div class="field" style="max-width:260px"><label>Reserve (W)</label><input type="number" data-path="charging.reserve_w" data-role="none" min="0" max="2000"></div>
+    </div>
     <div class="card">
-      <div class="card-title">Auto-SoC (Skoda)</div>
+      <div class="card-title">Fahrzeug-SoC</div>
       <div class="field" style="max-width:520px"><label>Quelle</label>
         <select data-path="sources.car_soc_mode" id="car_soc_mode" data-role="none" onchange="applySourceVisibility()">
           <option value="loxone">Loxone schickt den SoC (in/car_soc)</option>
           <option value="topic">Eigenes MQTT-Topic</option>
-          <option value="none">Kein Auto-SoC</option>
+          <option value="none">Kein Fahrzeug-SoC</option>
         </select></div>
       <div id="car-soc-loxone" class="hint">Loxone sendet den SoC in % auf <span class="mono" id="car-soc-topic">easeelox/in/car_soc</span>.</div>
       <div class="src-val" id="val-car_soc_loxone"></div>
@@ -374,59 +358,27 @@ print <<'HTML';
           <option value="live">Aktiv: steuert die Wallbox (Ladestrom)</option>
           <option value="off">Aus: nur Werte lesen</option>
         </select></div>
-      <div class="hint">Im Trockenlauf siehst du in der Übersicht und im Protokoll, was der Regler tun würde. Die bisherige Steuerung (z. B. Loxone über easee_home) bleibt dabei unberührt. Phasenwechsel laufen im aktiven Betrieb über die Stromkreis-Grenzen (Phasenmodus der Box auf „automatisch“). 3 → 1 Phase klappt während des Ladens, zurück auf 3 Phasen erst nach dem Abstecken. Beim Abstecken gibt der Regler den Stromkreis wieder für 3 Phasen frei.</div>
+      <div class="hint">Im Trockenlauf siehst du in der Übersicht und im Protokoll, was der Regler tun würde, an die Wallbox geht nichts. Den Lademodus, die Leistung für „Manuell“ und „Laden erlaubt“ (Stopp/Start) schickt Loxone.</div>
     </div>
 
-    <div class="card">
-      <div class="card-title">Phasentest</div>
-      <div class="hint" style="margin-bottom:12px">Diese Knöpfe schicken sofort einen Befehl an die Wallbox, auch im Trockenlauf. Nur mit angestecktem Auto verwenden. Die bisherige Steuerung aus Loxone kann die Werte jederzeit wieder überschreiben.</div>
-      <div class="tiles">
-        <div class="tile"><div class="k">Phasenmodus Box</div><div class="v" id="pt-mode">–</div><div class="s">muss „automatisch“ sein</div></div>
-        <div class="tile"><div class="k">Lädt auf</div><div class="v" id="pt-phases">–</div><div class="s" id="pt-power"></div></div>
-        <div class="tile"><div class="k">Ströme L1 / L2 / L3</div><div class="v" id="pt-currents">–</div><div class="s">gemessen</div></div>
-        <div class="tile"><div class="k">Ladestrom-Grenze Box</div><div class="v" id="pt-charger">–</div><div class="s" id="pt-reason"></div></div>
-        <div class="tile"><div class="k">Stromkreis L1 / L2 / L3</div><div class="v" id="pt-circuit">–</div><div class="s" id="pt-saved"></div></div>
-      </div>
-      <div class="btn-group">
-        <button data-role="none" class="btn btn-secondary" onclick="phaseTest('current:6')">Laden mit 6 A</button>
-        <button data-role="none" class="btn btn-secondary" onclick="phaseTest('current:10')">Laden mit 10 A</button>
-        <button data-role="none" class="btn btn-secondary" onclick="phaseTest('current:0')">Pause (0 A)</button>
-        <button data-role="none" class="btn btn-secondary" onclick="phaseTest('phases:1')">Auf 1 Phase</button>
-        <button data-role="none" class="btn btn-secondary" onclick="phaseTest('phases:3')">Zurück auf 3 Phasen</button>
-      </div>
-      <div class="hint">Jeder Befehl und seine Antwort stehen im Protokoll. Die Werte oben aktualisieren sich von selbst, die Box meldet Änderungen meist nach 10 bis 60 Sekunden.</div>
-    </div>
     <div class="card">
       <div class="card-title">Ströme und Leistung</div>
       <div class="row">
         <div class="field"><label>Mindeststrom (A)</label><input type="number" data-path="charging.min_current" data-role="none" min="6" max="32"></div>
-        <div class="field"><label>Max. Strom 1-phasig (A, Auto)</label><input type="number" data-path="charging.max_current_1p" data-role="none" min="6" max="32"></div>
+        <div class="field"><label>Max. Strom 1-phasig (A)</label><input type="number" data-path="charging.max_current_1p" data-role="none" min="6" max="32"></div>
         <div class="field"><label>Max. Strom 3-phasig (A)</label><input type="number" data-path="charging.max_current_3p" data-role="none" min="6" max="32"></div>
       </div>
-      <div class="row">
-        <div class="field"><label>Netzspannung (V)</label><input type="number" data-path="charging.voltage" data-role="none"></div>
-        <div class="field"><label>Reserve (W)</label><input type="number" data-path="charging.reserve_w" data-role="none" min="0" max="2000"></div>
-        <div class="field"><label>Hysterese Batterievorrang (%)</label><input type="number" data-path="charging.battery_hysteresis" data-role="none" min="0" max="20"></div>
-      </div>
+      <div class="field" style="max-width:260px"><label>Netzspannung (V)</label><input type="number" data-path="charging.voltage" data-role="none"></div>
     </div>
     <div class="card">
-      <div class="card-title">Startwerte nach Neuinstallation</div>
-      <div class="hint" style="margin-bottom:12px">Gelten nur, bis Loxone oder die Übersicht einen Wert setzt. Danach merkt sich das Plugin den zuletzt gesetzten Wert.</div>
+      <div class="card-title">Spielraum und Hausspeicher-Zuschuss</div>
+      <div class="hint" style="margin-bottom:12px">Die Wallbox darf so viel über der Empfehlung des Energiemanagers liegen, um die nächste Ampere-Stufe (3-phasig ≈ 690 W) zu erreichen. Ist der Hausspeicher fast voll, gilt der höhere Zuschuss. Die oberen drei Werte wirken sofort, die Hysterese nach „Speichern“.</div>
       <div class="row">
-        <div class="field"><label>Lademodus</label><select data-path="charging.default_mode" data-role="none" data-type="int" id="default_mode"></select></div>
-        <div class="field"><label>Mindeststrom Min. Ladeleistung (A)</label><input type="number" data-path="charging.default_min_current" data-role="none"></div>
-        <div class="field"><label>Strom Manuell (A)</label><input type="number" data-path="charging.default_manual_current" data-role="none"></div>
+        <div class="field"><label>Spielraum (W)</label><input type="number" id="set-tolerance_w" min="0" max="2000" step="50" data-role="none" onchange="sendSet('tolerance_w')"></div>
+        <div class="field"><label>Zuschuss ab Hausspeicher-SoC (%)</label><input type="number" id="set-battery_boost_soc" min="50" max="100" step="1" data-role="none" onchange="sendSet('battery_boost_soc')"></div>
+        <div class="field"><label>Hausspeicher-Zuschuss (W, 0 = aus)</label><input type="number" id="set-battery_boost_w" min="0" max="3000" step="50" data-role="none" onchange="sendSet('battery_boost_w')"></div>
       </div>
-      <div class="row">
-        <div class="field"><label>Batterievorrang</label><select data-path="charging.battery_priority" data-type="bool" data-role="none"><option value="true">an</option><option value="false">aus</option></select></div>
-        <div class="field"><label>SoC-Schwelle (%)</label><input type="number" data-path="charging.battery_soc_threshold" data-role="none" min="80" max="100"></div>
-        <div class="field"><label>Phasen</label><select data-path="charging.phases" data-type="int" data-role="none"><option value="0">automatisch</option><option value="1">fest 1</option><option value="3">fest 3</option></select></div>
-      </div>
-      <div class="row">
-        <div class="field"><label>Akku-Zuschuss ab SoC (%)</label><input type="number" data-path="charging.battery_boost_soc" data-role="none" min="50" max="100"></div>
-        <div class="field"><label>Max. Akku-Zuschuss (W)</label><input type="number" data-path="charging.battery_boost_w" data-role="none" min="0" max="3000" step="50"></div>
-        <div class="field"><label>Spielraum über Empfehlung (W)</label><input type="number" data-path="charging.tolerance_w" data-role="none" min="0" max="2000" step="50"></div>
-      </div>
+      <div class="field" style="max-width:260px"><label>Hysterese Hausspeicher (%)</label><input type="number" data-path="charging.battery_hysteresis" data-role="none" min="0" max="20"></div>
     </div>
     <div class="card">
       <div class="card-title">Zeiten</div>
@@ -452,8 +404,8 @@ print <<'HTML';
           <option value="dry">Trockenlauf: protokolliert, was die Automatik täte, Box bleibt bei der Vorgabe</option>
           <option value="live">Live: Automatik schaltet 1 ↔ 3 Phasen (set/phases wird ignoriert)</option>
         </select>
-        <div class="hint">Test 16.12.: 20 Wechsel im laufenden Laden ohne Hänger (3→1 ca. 20 s, 1→3 ca. 40 s). Min. Ladeleistung und Max. Ladeleistung laden immer 3-phasig. Die Trockenlauf-Zeilen stehen im Protokoll mit „Trockenlauf Phasenautomatik“.</div></div>
-      <div class="hint" style="margin-bottom:14px">1-phasig lädt das Auto mit 1,4–3,7 kW, 3-phasig mit 4,1–11 kW. Dazwischen liegt eine Lücke. Der Regler wechselt deshalb nur, wenn der Überschuss eine Weile klar über bzw. unter einer Schwelle liegt. Beispiel mit Startwerten: 10 min über 4.400 W → 3 Phasen, 5 min unter 4.000 W → 1 Phase.</div>
+        <div class="hint">Getestet: 20 Wechsel im laufenden Laden ohne Hänger (3→1 ca. 20 s, 1→3 ca. 40 s). Min. Ladeleistung und Max. Ladeleistung laden immer 3-phasig. Die Trockenlauf-Zeilen stehen im Protokoll mit „Trockenlauf Phasenautomatik“.</div></div>
+      <div class="hint" style="margin-bottom:14px">1-phasig lädt das Fahrzeug mit 1,4–3,7 kW, 3-phasig mit 4,1–11 kW. Dazwischen liegt eine Lücke. Der Regler wechselt deshalb nur, wenn der Überschuss eine Weile klar über bzw. unter einer Schwelle liegt. Beispiel mit Startwerten: 10 min über 4.400 W → 3 Phasen, 5 min unter 4.000 W → 1 Phase.</div>
       <div class="row">
         <div class="field"><label>1 → 3 ab (W)</label><input type="number" data-path="control.to_3phase_w" data-role="none"></div>
         <div class="field"><label>… für (s)</label><input type="number" data-path="control.to_3phase_delay_s" data-role="none"></div>
@@ -465,14 +417,7 @@ print <<'HTML';
       <div class="row">
         <div class="field"><label>Sperre nach Umschaltung (s)</label><input type="number" data-path="control.phase_switch_lock_s" data-role="none"></div>
         <div class="field"><label>Höchstens pro Tag</label><input type="number" data-path="control.phase_switch_max_day" data-role="none"></div>
-        <div class="field"><label>Pause beim Wechsel auf 3 (s)</label><input type="number" data-path="control.phase_switch_pause_s" data-role="none"></div>
       </div>
-      <div class="field" style="max-width:520px"><label>Umschaltweg</label>
-        <select data-path="control.phase_switch_method" data-role="none">
-          <option value="circuit">Dynamische Stromkreis-Grenzen (flüchtig, bevorzugt)</option>
-          <option value="phase_mode">phaseMode der Box (Flash, nur Rückfall)</option>
-        </select>
-        <div class="hint">Welcher Weg bei deiner Box funktioniert, klärt der Handtest (Schritt 3).</div></div>
     </div>
     <div class="btn-group"><button data-role="none" class="btn btn-primary" onclick="saveConfig()">Speichern</button></div>
   </section>
@@ -513,7 +458,7 @@ print <<'HTML';
     <h2>Protokoll</h2>
     <div class="card">
       <div class="card-title">Entscheidungen und Ereignisse</div>
-      <div class="hint" style="margin-bottom:10px">Moduswechsel, Vorgaben, Auto an/ab, Batterievorrang. Dazu jede Entscheidung des Reglers mit Grund (im Trockenlauf mit „Trockenlauf:“ davor) und jeder Befehl aus dem Phasentest.</div>
+      <div class="hint" style="margin-bottom:10px">Moduswechsel, Vorgaben, Fahrzeug an/ab, Hausspeicher-Vorrang. Dazu jede Entscheidung des Reglers mit Grund (im Trockenlauf mit „Trockenlauf:“ davor) und jeder Befehl aus dem Phasentest.</div>
       <pre class="log" id="log-decisions"></pre>
     </div>
     <div class="card">
@@ -551,7 +496,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.22';
+const UI_BUILD = '0.3.23';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -569,12 +514,12 @@ const MODES = [
 const SOURCES = [
   {key: 'grid_power', lox: 'in/grid_w', title: 'Netzleistung', unit: 'W', need: 'grid',
    help: 'Nach Umrechnung muss gelten: Bezug positiv, Einspeisung negativ. Liefert dein Zähler es andersherum, „Vorzeichen umdrehen“ einschalten. kW-Werte mit Faktor 1000 umrechnen.'},
-  {key: 'battery_soc', lox: 'in/battery_soc', title: 'Batterie-SoC (BYD)', unit: '%',
-   help: 'Ladezustand der Hausbatterie in % (0–100). Viele Systeme senden ihn nur bei Änderung, deshalb gilt er bis zu 30 Minuten. Ohne diesen Wert gilt der Batterievorrang immer als aktiv.'},
-  {key: 'battery_power', lox: 'in/battery_w', title: 'Batterieleistung (BYD)', unit: 'W',
+  {key: 'battery_soc', lox: 'in/battery_soc', title: 'Hausspeicher-SoC', unit: '%',
+   help: 'Ladezustand des Hausspeichers in % (0–100). Bestimmt, ab wann der Hausspeicher-Zuschuss gilt. Viele Systeme senden ihn nur bei Änderung, deshalb gilt er bis zu 30 Minuten.'},
+  {key: 'battery_power', lox: 'in/battery_w', title: 'Hausspeicher-Leistung', unit: 'W',
    help: 'Nach Umrechnung muss gelten: Laden positiv, Entladen negativ. Wird oft nur bei Änderung gesendet, deshalb gilt der letzte Wert bis zu 30 Minuten.'},
-  {key: 'car_soc', lox: '', title: 'Auto-SoC aus eigenem Topic', unit: '%', need: 'car_topic',
-   help: 'Ladezustand des Autos in % (0–100). Gilt bis zu 30 Minuten nach dem letzten Wert.'},
+  {key: 'car_soc', lox: '', title: 'Fahrzeug-SoC aus eigenem Topic', unit: '%', need: 'car_topic',
+   help: 'Ladezustand des Fahrzeugs in % (0–100). Gilt bis zu 30 Minuten nach dem letzten Wert.'},
 ];
 
 // ── Hilfen ────────────────────────────────────────────────────────────
@@ -804,6 +749,11 @@ function renderSourceCards() {
 function applySourceVisibility() {
   const surplus = byId('surplus_mode').value, car = byId('car_soc_mode').value;
   byId('srccard-grid_power').style.display = surplus !== 'loxone' ? '' : 'none';
+  byId('grid-only-card').style.display = surplus === 'grid' ? '' : 'none';
+  byId('surplus-formula').textContent = surplus === 'recommend'
+    ? 'verfügbar = Empfehlung des Energiemanagers + Spielraum, höchstens so viel, wie die eigene Messung (Netz, Wallbox, Hausspeicher) hergibt. Gemittelt über die Zeit von der Seite Regelung.'
+    : surplus === 'grid' ? 'verfügbar = −Netzleistung + Ladeleistung Wallbox + Hausspeicher-Anteil − Reserve. Gemittelt über die Zeit von der Seite Regelung.'
+    : 'Loxone schickt den verfügbaren Überschuss in W direkt.';
   byId('srccard-car_soc').style.display = car === 'topic' ? '' : 'none';
   byId('car-soc-loxone').style.display = car === 'loxone' ? '' : 'none';
 }
@@ -884,11 +834,6 @@ function closeBrowse() { byId('browse-backdrop').classList.remove('show'); }
 // ── Übersicht / Live ──────────────────────────────────────────────────
 function renderModeButtons() {
   byId('mode-buttons').innerHTML = MODES.map(m => '<button data-role="none" class="mode-btn" data-mode="' + m.n + '" onclick="setMode(' + m.n + ')"><span class="n">' + m.n + ' · ' + m.desc + '</span>' + m.name + '</button>').join('');
-  document.querySelectorAll('.amp-select').forEach(sel => {
-    let h = ''; for (let a = 6; a <= 32; a++) h += '<option value="' + a + '">' + a + ' A</option>';
-    sel.innerHTML = h;
-  });
-  byId('default_mode').innerHTML = MODES.map(m => '<option value="' + m.n + '">' + m.n + ' ' + m.name + '</option>').join('');
 }
 async function setMode(n) {
   const r = await api('set', {method: 'POST', body: {name: 'mode', value: String(n)}});
@@ -938,45 +883,26 @@ function applyLive(r) {
   byId('t-phases-s').textContent = 'Vorgabe ' + ({'0': 'automatisch', '1': 'fest 1', '3': 'fest 3'}[st.phases_setting] || '–');
   const sp = l.surplus || {};
   byId('t-surplus').textContent = sp.valid ? fmt(sp.avg_w, 0, 'W') : '–';
-  byId('t-surplus-s').textContent = sp.valid ? 'jetzt ' + fmt(sp.now_w, 0, 'W') + ', Batterieanteil ' + fmt(sp.battery_share_w, 0, 'W') : (sp.reason || '');
+  byId('t-surplus-s').textContent = sp.valid ? 'jetzt ' + fmt(sp.now_w, 0, 'W') + (st.spielraum_w && st.spielraum_w !== '0' ? ', inkl. Spielraum ' + fmt(st.spielraum_w, 0, 'W') : '') : (sp.reason || '');
   byId('t-grid').textContent = fmt(st.grid_w, 0, 'W');
   byId('t-bat').textContent = fmt(st.battery_soc, 0, '%');
-  byId('t-bat-s').textContent = (st.battery_w !== undefined ? fmt(st.battery_w, 0, 'W') + ' · ' : '') + (sp.battery_first ? 'Vorrang aktiv' : 'Vorrang aus');
+  byId('t-bat-s').textContent = (st.battery_w !== undefined ? fmt(st.battery_w, 0, 'W') : '') + (st.battery_boost_active === '1' ? ' · Zuschuss aktiv' : '') + (sp.battery_first && byId('surplus_mode').value === 'grid' ? ' · Vorrang aktiv' : '');
   byId('t-car').textContent = fmt(st.car_soc, 0, '%');
-  byId('t-car-s').textContent = st.car_connected === '1' ? 'Auto angesteckt' : (st.car_connected === '0' ? 'kein Auto' : '');
+  byId('t-car-s').textContent = st.car_connected === '1' ? 'Fahrzeug angesteckt' + (st.allow === '0' ? ' · Loxone: Laden nicht erlaubt' : '') : (st.car_connected === '0' ? 'kein Fahrzeug' : '');
   byId('t-session').textContent = fmt(st.session_kwh, 2, 'kWh');
   byId('t-pv').textContent = st.session_pv_share !== undefined ? 'PV-Anteil ca. ' + st.session_pv_share + ' %' : '';
   byId('t-total').textContent = fmt(st.total_kwh, 1, 'kWh');
   byId('t-lastobs').textContent = l.last_observation ? 'letzter Wert ' + new Date(l.last_observation).toLocaleTimeString('de-DE') : '';
 
   const s = l.settings || {};
-  ['min_current', 'manual_current', 'phases', 'battery_boost_soc', 'battery_boost_w', 'tolerance_w'].forEach(k => { const el = byId('set-' + k); if (document.activeElement !== el && s[k] !== undefined) el.value = s[k]; });
+  ['battery_boost_soc', 'battery_boost_w', 'tolerance_w'].forEach(k => { const el = byId('set-' + k); if (document.activeElement !== el && s[k] !== undefined) el.value = s[k]; });
   byId('set-battery_priority').dataset.checked = s.battery_priority ? 'true' : 'false';
   const th = byId('set-battery_soc_threshold');
   if (document.activeElement !== th && s.battery_soc_threshold) { th.value = s.battery_soc_threshold; byId('set-threshold-label').textContent = s.battery_soc_threshold + ' %'; }
 
   applyControl(l, st);
-  applyBox(l);
   updateSourceValues(l);
   renderRaw(l.raw || []);
-}
-const PHASE_MODE_TEXT = {1: 'fest 1-phasig', 2: 'automatisch', 3: 'fest 3-phasig'};
-function applyBox(l) {
-  const b = l.box || {};
-  const a = v => (v === undefined || v === null) ? '–' : (Math.round(v * 10) / 10).toLocaleString('de-DE');
-  byId('pt-mode').textContent = PHASE_MODE_TEXT[b.phase_mode] || (b.phase_mode ? String(b.phase_mode) : '–');
-  byId('pt-phases').textContent = b.phases ? b.phases + (b.phases === 1 ? ' Phase' : ' Phasen') : '–';
-  byId('pt-power').textContent = b.power_w !== undefined ? fmt(b.power_w, 0, 'W') : '';
-  byId('pt-currents').textContent = b.currents ? b.currents.map(a).join(' / ') + ' A' : '–';
-  byId('pt-charger').textContent = b.charger_dynamic !== undefined ? a(b.charger_dynamic) + ' A' : '–';
-  byId('pt-reason').textContent = b.reason_no_current ? 'Strombegrenzung: ' + reasonText(b.reason_no_current) + ' (Code ' + b.reason_no_current + ')' : '';
-  byId('pt-circuit').textContent = b.circuit_dynamic ? b.circuit_dynamic.map(a).join(' / ') + ' A' : '–';
-  byId('pt-saved').textContent = b.circuit_saved ? 'vor dem Test: ' + b.circuit_saved.join(' / ') + ' A' : 'dynamische Grenzen';
-}
-async function phaseTest(cmd) {
-  const r = await api('phasetest', {method: 'POST', body: {cmd}});
-  toast(r.ok ? 'Befehl gesendet: ' + cmd : (r.error || 'Fehler'), !!r.ok);
-  setTimeout(pollLive, 1500);
 }
 function applyControl(l, st) {
   const c = l.control || {}, t = c.target || {}, sent = c.sent || {};
@@ -990,7 +916,7 @@ function applyControl(l, st) {
   byId('reg-k-target').textContent = dry ? 'Würde jetzt' : 'Entscheidung';
   byId('reg-k-sent').textContent = dry ? 'Würde gesendet haben' : 'Zuletzt gesendet';
   if (c.mode === 'off') { byId('reg-target').textContent = '–'; byId('reg-reason').textContent = 'Regler aus'; }
-  else if (st.car_connected !== '1') { byId('reg-target').textContent = 'nichts'; byId('reg-reason').textContent = t.reason || 'kein Auto angesteckt'; }
+  else if (st.car_connected !== '1') { byId('reg-target').textContent = 'nichts'; byId('reg-reason').textContent = t.reason || 'kein Fahrzeug angesteckt'; }
   else {
     byId('reg-target').textContent = t.charge ? t.current_a + ' A · ' + t.phases + '-phasig' : 'Pause';
     byId('reg-reason').textContent = t.reason || '';
@@ -1002,19 +928,6 @@ function applyControl(l, st) {
   byId('reg-switches-s').textContent = dry ? 'simuliert' : (live ? 'über Stromkreis' : '');
 }
 // Easee "reasonForNoCurrent" (Observation 96), Texte nach pyeasee.
-const REASON_NO_CURRENT = {
-  0: 'kein Grund, lädt oder ist bereit', 1: 'Höchstgrenze des Stromkreises zu niedrig', 2: 'dynamische Grenze des Stromkreises zu niedrig',
-  3: 'Offline-Grenze zu niedrig', 4: 'Absicherung des Stromkreises zu niedrig', 5: 'wartet in der Warteschlange', 6: 'wartet (voll)',
-  7: 'unzulässiger Netztyp', 8: 'keine Stromanforderung erhalten', 9: 'nicht mit Master verbunden', 10: 'Equalizer-Strom zu niedrig',
-  11: 'Phase nicht angeschlossen', 25: 'begrenzt durch Absicherung des Stromkreises', 26: 'begrenzt durch Höchstgrenze des Stromkreises',
-  27: 'begrenzt durch dynamische Grenze des Stromkreises', 28: 'begrenzt durch Equalizer', 29: 'begrenzt durch Lastverteilung',
-  30: 'begrenzt durch Offline-Einstellungen', 50: 'kein Auto angesteckt oder Auto fordert keinen Strom', 51: 'Max. Ladestrom der Box zu niedrig',
-  52: 'dynamischer Ladestrom der Box zu niedrig (Pause)', 53: 'Box deaktiviert', 54: 'wartet auf Zeitplan oder Freischaltung',
-  55: 'wartet auf Freischaltung', 56: 'Box im Fehlerzustand', 57: 'Auto verhält sich unregelmäßig', 75: 'begrenzt durch das Ladekabel',
-  76: 'begrenzt durch Zeitplan', 77: 'begrenzt durch Max. Ladestrom der Box', 78: 'begrenzt durch die Vorgabe des Reglers (dynamischer Ladestrom)',
-  79: 'Auto lädt nicht', 80: 'begrenzt durch lokale Einstellung', 81: 'begrenzt durch das Auto', 100: 'nicht definiert'
-};
-function reasonText(c) { return REASON_NO_CURRENT[c] || 'Code laut Easee'; }
 function renderRaw(raw) {
   byId('raw-tbody').innerHTML = raw.map(o => '<tr><td class="mono">' + o.id + '</td><td>' + esc(o.name) + '</td><td class="mono">' + esc(o.value) +
     '</td><td class="mono">' + new Date(o.time).toLocaleTimeString('de-DE') + '</td></tr>').join('');
@@ -1043,22 +956,26 @@ async function restartService() {
 // ── Loxone-Import ─────────────────────────────────────────────────────
 const STATE_TOPICS = [
   ['mode', 'aktiver Modus 1–4'], ['mode_name', 'Modus als Text'], ['status', 'Status als Text'],
-  ['status_code', '0 kein Auto, 1 wartet, 2 lädt PV, 3 lädt Netz, 4 pausiert, 5 Phasenwechsel, 6 fertig, 9 Fehler'],
+  ['status_code', '0 kein Fahrzeug, 1 wartet, 2 lädt PV, 3 lädt Netz, 4 pausiert, 5 Phasenwechsel, 6 fertig, 9 Fehler'],
   ['power_w', 'Ladeleistung W'], ['current_a', 'Ladestrom-Vorgabe A'], ['phases', 'aktive Phasen'],
   ['surplus_w', 'Überschuss W (gemittelt)'], ['surplus_now_w', 'Überschuss W (aktuell)'],
   ['session_kwh', 'Energie dieser Ladung'], ['session_pv_share', 'PV-Anteil dieser Ladung %'],
-  ['total_kwh', 'Zählerstand Box'], ['car_connected', 'Auto angesteckt 0/1'], ['car_soc', 'Auto-SoC %'],
-  ['grid_w', 'Netzleistung W'], ['battery_soc', 'Batterie-SoC %'], ['battery_w', 'Batterieleistung W'],
-  ['battery_priority_active', 'Batterievorrang gerade aktiv 0/1'], ['phase_switches_today', 'Phasenwechsel heute'],
+  ['total_kwh', 'Zählerstand Box'], ['car_connected', 'Fahrzeug angesteckt 0/1'], ['car_soc', 'Fahrzeug-SoC %'],
+  ['grid_w', 'Netzleistung W'], ['battery_soc', 'Hausspeicher-SoC %'], ['battery_w', 'Hausspeicher-Leistung W'],
+  ['battery_priority_active', 'Hausspeicher-Vorrang gerade aktiv 0/1 (nur Quelle Netzleistung)'], ['battery_boost_active', 'Hausspeicher-Zuschuss aktiv 0/1'],
+  ['spielraum_w', 'aktueller Spielraum über der Empfehlung W'], ['target_kw', 'freigegebene Ladeleistung kW (für den Wallbox-Baustein)'],
+  ['op_mode', 'Easee-Betriebszustand 1–6'], ['power_kw', 'Ladeleistung kW'], ['allow', 'Laden erlaubt (von Loxone) 0/1'],
+  ['phase_auto', 'Phasenautomatik off / dry / live'], ['phase_switches_today', 'Phasenwechsel heute'],
   ['control', 'Regler: aus / trockenlauf / aktiv'], ['control_reason', 'Begründung der letzten Entscheidung (Text)'],
   ['target_charge', 'Regler will laden 0/1'], ['target_current_a', 'Regler-Ziel Ladestrom A'], ['target_phases', 'Regler-Ziel Phasen'],
 ];
 const BRIDGE_TOPICS = [['status', 'online/offline'], ['signalr', 'connected/disconnected'], ['heartbeat', 'Unix-Zeit alle 60 s (Watchdog)']];
 const SET_TOPICS = [
   ['set/mode', 'Lademodus', 'analog', '1–4'], ['set/min_current', 'Mindeststrom', 'analog', '6–32 A'],
-  ['set/manual_current', 'Strom Manuell', 'analog', '6–32 A'], ['set/battery_priority', 'Batterievorrang', 'bool', '0/1'],
-  ['set/battery_soc_threshold', 'SoC-Schwelle', 'analog', '80–100 %'], ['set/battery_boost_soc', 'Akku-Zuschuss ab SoC', 'analog', '50–100 %'], ['set/battery_boost_w', 'Max. Akku-Zuschuss / erhöhter Spielraum', 'analog', '0–3000 W'], ['set/tolerance_w', 'Spielraum über Empfehlung', 'analog', '0–2000 W'], ['in/recommend_kw', 'Empfehlung Energiemanager (Quelle „Empfehlung“)', 'analog', 'kW'], ['set/phases', 'Phasen', 'analog', '0 auto, 1, 3'], ['set/allow', 'Laden erlaubt (Wallbox-Baustein, Ausgang „Laden erlaubt“), 0 = Pause in jedem Modus', 'bool', '0/1'],
-  ['in/grid_w', 'Netzleistung (wenn kein Topic eingetragen)', 'analog', 'W, Bezug +'], ['in/battery_soc', 'Batterie-SoC (wenn kein Topic)', 'analog', '0–100 %'], ['in/battery_w', 'Batterieleistung (wenn kein Topic)', 'analog', 'W, Laden +'], ['in/car_soc', 'Auto-SoC', 'analog', '0–100 %'], ['in/surplus_w', 'Überschuss (nur wenn Loxone rechnet)', 'analog', 'W'],
+  ['set/manual_current', 'Strom Manuell', 'analog', '0, 6–32 A'], ['set/manual_kw', 'Leistung Manuell (Wallbox-Baustein „Limit“)', 'analog', '0 = Pause, kW'],
+  ['set/battery_priority', 'Hausspeicher-Vorrang (nur Quelle Netzleistung)', 'bool', '0/1'],
+  ['set/battery_soc_threshold', 'SoC-Schwelle Hausspeicher (nur Quelle Netzleistung)', 'analog', '80–100 %'], ['set/battery_boost_soc', 'Hausspeicher-Zuschuss ab SoC', 'analog', '50–100 %'], ['set/battery_boost_w', 'Hausspeicher-Zuschuss / erhöhter Spielraum', 'analog', '0–3000 W'], ['set/tolerance_w', 'Spielraum über Empfehlung', 'analog', '0–2000 W'], ['in/recommend_kw', 'Empfehlung Energiemanager (Quelle „Empfehlung“)', 'analog', 'kW'], ['set/phases', 'Phasen', 'analog', '0 auto, 1, 3'], ['set/allow', 'Laden erlaubt (Wallbox-Baustein, Ausgang „Laden erlaubt“), 0 = Pause in jedem Modus', 'bool', '0/1'],
+  ['in/grid_w', 'Netzleistung (wenn kein Topic eingetragen)', 'analog', 'W, Bezug +'], ['in/battery_soc', 'Hausspeicher-SoC (wenn kein Topic)', 'analog', '0–100 %'], ['in/battery_w', 'Hausspeicher-Leistung (wenn kein Topic)', 'analog', 'W, Laden +'], ['in/car_soc', 'Fahrzeug-SoC', 'analog', '0–100 %'], ['in/surplus_w', 'Überschuss (nur wenn Loxone rechnet)', 'analog', 'W'],
 ];
 function roCell(v, title) {
   return '<td><input type="text" class="mono" readonly data-role="none" value="' + esc(v) + '"' + (title ? ' title="' + esc(title) + '"' : '') + ' onclick="this.select()"></td>';
@@ -1087,35 +1004,25 @@ function renderLoxone() {
 // Erklaerung je Feld: wird beim Start unter das Feld geschrieben.
 // label ersetzt die Feldbeschriftung, wo die kurze Form unklar ist.
 const HELP = {
-  'charging.min_current': {t: 'Kleinster Strom, mit dem geladen wird. Easee und fast alle Autos: 6 A. Das sind 1-phasig ca. 1,4 kW, 3-phasig ca. 4,1 kW.'},
-  'charging.max_current_1p': {t: 'Höchster Strom, den dein Auto auf einer Phase zieht (Skoda meist 16 A = 3,7 kW). Mehr Überschuss braucht 3 Phasen.'},
+  'charging.min_current': {t: 'Kleinster Strom, mit dem geladen wird. Easee und fast alle Fahrzeuge: 6 A. Das sind 1-phasig ca. 1,4 kW, 3-phasig ca. 4,1 kW.'},
+  'charging.max_current_1p': {t: 'Höchster Strom auf einer Phase (meist 16 A = 3,7 kW). Die Box begrenzt zusätzlich auf ihr eigenes Maximum.'},
   'charging.max_current_3p': {t: 'Obergrenze bei 3 Phasen. 16 A = 11 kW. Nicht höher als die Absicherung der Wallbox.'},
   'charging.voltage': {t: 'Nur zum Umrechnen von Watt in Ampere. 230 V passt fast immer.'},
-  'charging.reserve_w': {t: 'Dieser Teil des Überschusses wird nie ans Auto gegeben, damit bei einer Wolke nicht sofort Netzstrom fließt. Größer = weniger Netzbezug, aber langsameres Laden. Gilt nicht, solange der Akku-Zuschuss aktiv ist.'},
-  'charging.battery_hysteresis': {t: 'Der Batterievorrang endet bei der SoC-Schwelle und beginnt erst wieder, wenn der SoC um diesen Wert darunter fällt. Beispiel Schwelle 90 %, Hysterese 3 %: Vorrang aus ab 90 %, wieder an unter 87 %.'},
-  'charging.default_mode': {t: 'Modus nach der ersten Installation, bis Loxone einen setzt.'},
-  'charging.default_min_current': {t: 'Strom im Modus „Min. Ladeleistung“, bis Loxone einen anderen Wert schickt.'},
-  'charging.default_manual_current': {t: 'Strom im Modus „Manuell“, bis Loxone einen anderen Wert schickt.'},
-  'charging.battery_priority': {t: 'An: Die BYD wird zuerst bis zur SoC-Schwelle geladen, erst danach bekommt das Auto ihren Anteil.'},
-  'charging.battery_boost_soc': {t: 'Startwert: ab diesem Ladestand des Heimspeichers darf er der Wallbox bis zum Zuschuss aushelfen, damit die nächste Ampere-Stufe kommt statt einzuspeisen.'},
-  'charging.tolerance_w': {t: 'Nur bei Quelle „Empfehlung des Energiemanagers“: so viel darf die Wallbox über der Loxone-Empfehlung liegen, um die nächste Ampere-Stufe zu erreichen. Ab der Zuschuss-Schwelle gilt stattdessen der Akku-Zuschuss als erhöhter Spielraum.'},
-  'charging.battery_boost_w': {t: 'Startwert: so viel darf der Heimspeicher höchstens dazugeben (eine Ampere-Stufe 3-phasig ≈ 690 W). 0 = aus.'},
-  'charging.battery_soc_threshold': {t: 'Ab diesem Ladestand der BYD darf das Auto die Ladeleistung der Batterie mitnutzen (80–100 %).'},
-  'charging.phases': {t: '„automatisch“ lässt den Regler zwischen 1 und 3 Phasen wählen. Fest 1 oder 3 z. B. für Tests.'},
+  'charging.reserve_w': {t: 'Dieser Teil des Überschusses geht nie ans Fahrzeug, damit bei einer Wolke nicht sofort Netzstrom fließt. Gilt nicht, solange der Hausspeicher-Zuschuss aktiv ist.'},
+  'charging.battery_hysteresis': {t: 'Der Zuschuss (und im Rückfall der Vorrang) schaltet erst wieder um, wenn der Hausspeicher-SoC um diesen Wert unter die Schwelle fällt. Beispiel Schwelle 95 %, Hysterese 3 %: Zuschuss an ab 95 %, aus unter 92 %.'},
   'control.loop_s': {t: 'So oft rechnet der Regler neu.'},
   'control.average_s': {t: 'Der Überschuss wird über diese Zeit gemittelt. Kurze Spitzen und Wolken lösen dadurch nichts aus.'},
   'control.send_interval_s': {t: 'Ein höherer Ladestrom wird höchstens so oft an Easee geschickt (Schutz vor Sperre durch Easee). Ein niedrigerer geht immer sofort raus.'},
   'control.start_delay_s': {label: 'Laden starten, wenn genug Überschuss so lange anliegt (s)', t: '„Genug“ heißt: reicht für den Mindeststrom 1-phasig (ca. 1,4 kW). 180 s = 3 min.'},
   'control.stop_delay_s': {label: 'Laden pausieren, wenn Überschuss so lange fehlt (s)', t: 'Nur im Modus PV-Überschuss. Bei „Min. Ladeleistung“ lädt es mit Mindeststrom weiter. 300 s = 5 min.'},
-  'control.start_boost_s': {label: 'Startschub: jede Ladung mit vollem Strom beginnen, höchstens (s)', t: 'Der Skoda startet mit 6 A oft sehr langsam, mit vollem Strom sofort. Der Regler schickt deshalb beim Start den Höchststrom, bis das Auto 30 s lädt, und regelt dann herunter. 0 = aus. 180 s = 3 min.'},
-  'control.restart_lock_s': {label: 'Nach einer Pause frühestens wieder starten nach (s)', t: 'Schützt Auto und Schütz vor ständigem Ein/Aus. 300 s = 5 min.'},
+  'control.start_boost_s': {label: 'Startschub: jede Ladung mit vollem Strom beginnen, höchstens (s)', t: 'Manche Fahrzeuge starten mit 6 A sehr langsam, mit vollem Strom sofort. Der Regler schickt deshalb beim Start den Höchststrom, bis das Fahrzeug 30 s lädt, und regelt dann herunter. 0 = aus.'},
+  'control.restart_lock_s': {label: 'Nach einer Pause frühestens wieder starten nach (s)', t: 'Schützt Fahrzeug und Schütz vor ständigem Ein/Aus. 300 s = 5 min.'},
   'control.to_3phase_w': {label: 'Auf 3 Phasen wechseln ab Überschuss (W)', t: 'Standard 4.400 W = 3 × 6 A × 230 V (4.140 W) plus Reserve. Darunter reicht der Überschuss nicht für 3-phasiges Laden.'},
   'control.to_3phase_delay_s': {label: '… wenn der Überschuss so lange darüber liegt (s)', t: 'Der Überschuss muss diese Zeit am Stück über dem Wert links liegen. 600 s = 10 min. Verhindert Umschalten bei kurzer Sonne.'},
   'control.to_1phase_w': {label: 'Zurück auf 1 Phase unter Überschuss (W)', t: 'Kleiner als der Wert für 1 → 3. Der Abstand ist die Hysterese, damit nicht ständig hin und her geschaltet wird.'},
   'control.to_1phase_delay_s': {label: '… wenn der Überschuss so lange darunter liegt (s)', t: 'Der Überschuss muss diese Zeit am Stück unter dem Wert links liegen. 300 s = 5 min.'},
-  'control.phase_switch_lock_s': {label: 'Nach einer Umschaltung so lange keine weitere (s)', t: '900 s = 15 min Sperre nach jedem Wechsel.'},
+  'control.phase_switch_lock_s': {label: 'Nach einer Umschaltung so lange keine weitere (s)', t: 'Sperre nach jedem Wechsel. 300 s = 5 min.'},
   'control.phase_switch_max_day': {label: 'Höchstens so viele Umschaltungen pro Tag', t: 'Danach bleibt die aktuelle Phasenzahl bis Mitternacht.'},
-  'control.phase_switch_pause_s': {label: 'Ladepause beim Wechsel 1 → 3 (s)', t: 'Easee schaltet nur über eine Pause zurück auf 3 Phasen. So lange ruht die Ladung, dann geht es mit 6 A weiter.'},
   'sources.stale_after_s': {t: 'Kommt so lange kein neuer Netzwert, rechnet das Plugin keinen Überschuss mehr (lädt lieber langsamer als falsch).'},
   'mqtt.topic_prefix': {t: 'Anfang aller Topics des Plugins. Nur ändern, wenn nötig – die Loxone-Vorlagen nutzen ihn.'},
   'mqtt.client_id': {t: 'Name des Plugins am Broker. Muss eindeutig sein.'},

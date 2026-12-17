@@ -35,7 +35,7 @@ type regInput struct {
 	SurplusValid bool
 	Surplus      float64 // gemittelter Ueberschuss in W (inkl. aktueller Ladeleistung)
 	SurplusNow   float64 // aktueller Wert; faellt er unter den Mittelwert, wird sofort abgesenkt
-	BoostW       float64 // Akku-Zuschuss: so viel darf zur naechsten Ampere-Stufe fehlen
+	BoostW       float64 // Hausspeicher-Zuschuss: so viel darf zur naechsten Ampere-Stufe fehlen
 	BoxPhases    int     // von der Box gemeldet, 0 = unbekannt
 	BoxMaxA      int     // Maximalstrom der Box (Observation 47), 0 = unbekannt
 	BoxCharging  bool    // Box meldet "laedt" (opMode 3)
@@ -166,7 +166,7 @@ func (r *regulator) step(in regInput) (Target, []string) {
 				ev = append(ev, "Startschub beendet, regle auf "+t.Reason)
 			} else if m := float64(r.maxCurrent(t.Phases)); t.Current < m {
 				t.Current = m
-				t.Reason = "Startschub mit vollem Strom, bis das Auto lädt (dann " + t.Reason + ")"
+				t.Reason = "Startschub mit vollem Strom, bis das Fahrzeug lädt (dann " + t.Reason + ")"
 			}
 		}
 	}
@@ -183,7 +183,7 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 		if r.active {
 			r.reset()
 		}
-		return Target{Phases: r.startPhases(in), Reason: "kein Auto angesteckt"}, nil
+		return Target{Phases: r.startPhases(in), Reason: "kein Fahrzeug angesteckt"}, nil
 	}
 	if !r.active {
 		r.active = true
@@ -237,7 +237,7 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 	if !in.SurplusValid {
 		surplus, reason = 0, "kein gültiger Überschuss"
 	} else {
-		// Akku-Zuschuss: der Heimspeicher gibt bis BoostW dazu.
+		// Hausspeicher-Zuschuss: der Heimspeicher gibt bis BoostW dazu.
 		surplus += in.BoostW
 	}
 

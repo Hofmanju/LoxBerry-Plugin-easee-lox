@@ -214,7 +214,7 @@ const (
 // opModeText: Easee chargerOpMode (Tabelle wie in pyeasee/charger.py STATUS).
 var opModeText = map[int]string{
 	0: "offline",
-	1: "kein Auto",
+	1: "kein Fahrzeug",
 	2: "wartet auf Start",
 	3: "lädt",
 	4: "fertig",

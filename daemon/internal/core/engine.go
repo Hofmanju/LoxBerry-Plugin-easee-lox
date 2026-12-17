@@ -84,7 +84,7 @@ type Engine struct {
 	obs          map[int]rawObs
 	easeeState   string  // Login/Verbindung als Text fuer die Oberflaeche
 	signalr      string  // connected/disconnected
-	boostW       float64 // Akku-Zuschuss in diesem Takt (0 = aus)
+	boostW       float64 // Hausspeicher-Zuschuss in diesem Takt (0 = aus)
 	boostOn      bool
 	spielraumW   float64 // aktiver Spielraum ueber der Loxone-Empfehlung
 	lastObsTime  time.Time
@@ -374,7 +374,7 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			// nach 2 s selbst wieder auf 0. Nur mit angestecktem Auto
 			// auswerten; beim Anstecken wird der Stopp aufgehoben.
 			if v == 0 && !(e.opModeKnown && carConnected(e.opMode)) {
-				problem = "ohne angestecktes Auto ignoriert"
+				problem = "ohne angestecktes Fahrzeug ignoriert"
 			} else {
 				s.Stopped = v == 0
 			}
@@ -441,7 +441,7 @@ func settingText(name string, o, n Settings) string {
 		}
 		return fmt.Sprintf("Strom Manuell %s → %s A", fmtA(o.ManualCurrent), fmtA(n.ManualCurrent))
 	case "battery_priority":
-		return fmt.Sprintf("Batterievorrang %s", onOff(n.BatteryPriority))
+		return fmt.Sprintf("Hausspeicher-Vorrang %s", onOff(n.BatteryPriority))
 	case "allow":
 		if n.Stopped {
 			return "Loxone: Laden nicht erlaubt (Stopp) → Pause"
@@ -450,11 +450,11 @@ func settingText(name string, o, n Settings) string {
 	case "tolerance_w":
 		return fmt.Sprintf("Spielraum %d → %d W", o.ToleranceW, n.ToleranceW)
 	case "battery_boost_w":
-		return fmt.Sprintf("Akku-Zuschuss %d → %d W", o.BatteryBoostW, n.BatteryBoostW)
+		return fmt.Sprintf("Hausspeicher-Zuschuss %d → %d W", o.BatteryBoostW, n.BatteryBoostW)
 	case "battery_boost_soc":
-		return fmt.Sprintf("Akku-Zuschuss ab %d → %d %%", o.BatteryBoostSoC, n.BatteryBoostSoC)
+		return fmt.Sprintf("Hausspeicher-Zuschuss ab %d → %d %%", o.BatteryBoostSoC, n.BatteryBoostSoC)
 	case "battery_soc_threshold":
-		return fmt.Sprintf("SoC-Schwelle Batterie %d → %d %%", o.BatterySoCThreshold, n.BatterySoCThreshold)
+		return fmt.Sprintf("SoC-Schwelle Hausspeicher %d → %d %%", o.BatterySoCThreshold, n.BatterySoCThreshold)
 	case "phases":
 		return fmt.Sprintf("Phasen %s → %s", phasesText(o.Phases), phasesText(n.Phases))
 	}
@@ -541,14 +541,14 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 			e.opMode, e.opModeKnown = int(f), true
 			if known && carConnected(old) != carConnected(e.opMode) {
 				if carConnected(e.opMode) {
-					event = "Auto angesteckt"
+					event = "Fahrzeug angesteckt"
 					if e.settings.Stopped {
 						e.settings.Stopped = false
 						_ = saveSettings(e.paths.State, e.settings)
 						event += ", Loxone-Stopp aufgehoben (neue Sitzung)"
 					}
 				} else {
-					event = "Auto abgesteckt"
+					event = "Fahrzeug abgesteckt"
 				}
 			}
 			if !carConnected(e.opMode) {
@@ -650,7 +650,7 @@ func (e *Engine) tick(now time.Time) {
 	prevFirst := e.batteryFirst
 	e.batteryFirst = batteryFirst(pol, in.BatterySoC, in.SoCValid, e.batteryFirst)
 	firstChanged := prevFirst != e.batteryFirst
-	// Akku-Zuschuss: eigene Schwelle, gleiche Hysterese wie der Vorrang.
+	// Hausspeicher-Zuschuss: eigene Schwelle, gleiche Hysterese wie der Vorrang.
 	// Ohne gueltigen SoC nie.
 	if !in.SoCValid || e.settings.BatteryBoostW <= 0 {
 		e.boostOn = false
@@ -747,9 +747,9 @@ func (e *Engine) tick(now time.Time) {
 
 	if firstChanged {
 		if first {
-			e.decision("Batterievorrang aktiv: BYD lädt zuerst")
+			e.decision("Hausspeicher-Vorrang aktiv: Hausspeicher lädt zuerst")
 		} else {
-			e.decision("Batterievorrang aufgehoben: Wallbox darf Batterieladung nutzen")
+			e.decision("Hausspeicher-Vorrang aufgehoben: Wallbox darf die Hausspeicher-Ladeleistung nutzen")
 		}
 	}
 	prefix := ""
@@ -844,7 +844,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		if e.circuitPhases == 1 {
 			// Fuer die naechste Sitzung wieder 3 Phasen freigeben.
 			c := e.circuitValuesLocked(3)
-			events = append(events, fmt.Sprintf("%s: Stromkreis %d/%d/%d A (Auto abgesteckt, wieder 3 Phasen frei)", verb, c[0], c[1], c[2]))
+			events = append(events, fmt.Sprintf("%s: Stromkreis %d/%d/%d A (Fahrzeug abgesteckt, wieder 3 Phasen frei)", verb, c[0], c[1], c[2]))
 			e.circuitPhases = 3
 			if live {
 				act.circuit = &c
@@ -1027,7 +1027,7 @@ func (e *Engine) statusLocked() (int, string) {
 	}
 	switch e.opMode {
 	case 1:
-		return 0, "kein Auto"
+		return 0, "kein Fahrzeug"
 	case 3:
 		if e.grid.t.IsZero() || e.powerW <= 0 {
 			return 2, "lädt"
