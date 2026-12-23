@@ -134,6 +134,11 @@ type Engine struct {
 	// schon geladen (dann darf nach einer Pause Start gesendet werden).
 	circuitPhases  int
 	sessionCharged bool
+	// sessionReady: Box meldete in dieser Sitzung "dynamischer Strom zu
+	// niedrig" (Grund 52) - sie ist freigeschaltet und wartet nur auf
+	// unsere Vorgabe. Dann duerfen Start/Fortsetzen auch vor der ersten
+	// Ladung gesendet werden (Zielladung nachts).
+	sessionReady bool
 	lastKick       time.Time
 	kicks          int
 	waitingSince   time.Time // Box wartet auf Start seit
@@ -928,7 +933,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	}
 	if !connected {
 		e.sent = sentState{}
-		e.sessionCharged, e.kicks, e.lastKick, e.waitingSince = false, 0, time.Time{}, time.Time{}
+		e.sessionCharged, e.sessionReady, e.kicks, e.lastKick, e.waitingSince = false, false, 0, time.Time{}, time.Time{}
 		if c := e.circuitDyn; e.circuitPhases == 0 && c[0] > 0 && c[1] == 0 && c[2] == 0 {
 			e.circuitPhases = 1
 		}
@@ -945,6 +950,9 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	}
 	if boxCharging {
 		e.sessionCharged, e.kicks = true, 0
+	}
+	if e.reasonNoCurr == 52 {
+		e.sessionReady = true
 	}
 	if old.Charge != t.Charge && t.Charge && len(events) == 0 {
 		events = append(events, "Laden: "+t.Reason)
@@ -986,7 +994,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	} else {
 		e.waitingSince = time.Time{}
 	}
-	if t.Charge && e.opMode == 2 && e.sessionCharged && e.kicks < 4 &&
+	if t.Charge && e.opMode == 2 && (e.sessionCharged || e.sessionReady) && e.kicks < 4 &&
 		now.Sub(e.waitingSince) >= 30*time.Second && now.Sub(e.lastKick) >= 2*time.Minute {
 		e.kicks++
 		e.lastKick = now
