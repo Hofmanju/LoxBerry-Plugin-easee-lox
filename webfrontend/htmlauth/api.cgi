@@ -16,7 +16,8 @@ my $cgi = CGI->new;
 my $cfgfile   = "$lbpconfigdir/config.json";
 my $livefile  = "$lbplogdir/live.json";
 my $svclog    = "$lbplogdir/easeelox.log";
-my $decisions = "$lbplogdir/decisions.log";
+# Seit 0.3.24 dauerhaft im Datenordner (14 Tage), vorher im Log-Ordner.
+my $decisions = -f "$lbpdatadir/decisions.log" ? "$lbpdatadir/decisions.log" : "$lbplogdir/decisions.log";
 my $SERVICE   = 'easeelox.service';
 my $BIN       = "$lbpbindir/easeelox";
 
@@ -448,7 +449,8 @@ elsif ($action eq 'service_restart') {
     out({ ok => JSON::PP::true, output => $o });
 }
 elsif ($action eq 'decisions') {
-    out({ log => tail_log($decisions, 300) });
+    my $n = ($cgi->url_param('lines') // '') =~ /^(\d{1,5})$/ ? $1 : 300;
+    out({ log => tail_log($decisions, $n) });
 }
 elsif ($action eq 'api_log') {
     out({ log => tail_log("$lbplogdir/api.log", 150) });

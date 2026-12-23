@@ -14,4 +14,6 @@ mkdir -p "$BACKUP_DIR"
 for f in config.json secret.key state.json; do
   [ -f "$CFGDIR/$f" ] && cp -a "$CFGDIR/$f" "$BACKUP_DIR/$f"
 done
+DATAFILE="$LBHOMEDIR/data/plugins/$PFOLDER/decisions.log"
+[ -f "$DATAFILE" ] && cp -a "$DATAFILE" "$BACKUP_DIR/decisions.log"
 exit 0

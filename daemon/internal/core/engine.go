@@ -112,6 +112,9 @@ type Engine struct {
 
 	// Regler
 	reg     *regulator
+	// Entscheidungsprotokoll: eigene Sperre, unabhaengig von e.mu.
+	logMu    sync.Mutex
+	lastTrim time.Time
 	// shadow: Trockenlauf der Phasenautomatik (control.phase_auto = dry).
 	// Rechnet mit denselben Werten, schaltet aber nichts.
 	shadow       *regulator
@@ -475,6 +478,10 @@ func phasesText(p int) string {
 	return fmt.Sprintf("fest %d", p)
 }
 
+// decisionKeep: so lange bleibt das Entscheidungsprotokoll erhalten. Es
+// liegt im Datenordner des Plugins und ueberlebt so einen Neustart.
+const decisionKeep = 14 * 24 * time.Hour
+
 // decision schreibt eine Zeile ins Entscheidungsprotokoll (Seite Protokoll)
 // und ins Dienst-Log.
 func (e *Engine) decision(text string) {
@@ -482,12 +489,48 @@ func (e *Engine) decision(text string) {
 	if e.paths.Decisions == "" {
 		return
 	}
+	now := time.Now()
+	e.logMu.Lock()
+	defer e.logMu.Unlock()
+	if now.Sub(e.lastTrim) > time.Hour {
+		e.lastTrim = now
+		trimDecisions(e.paths.Decisions, now.Add(-decisionKeep))
+	}
 	f, err := os.OpenFile(e.paths.Decisions, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return
 	}
 	defer f.Close()
-	fmt.Fprintf(f, "%s %s\n", time.Now().Format("2006-01-02 15:04:05"), text)
+	fmt.Fprintf(f, "%s %s\n", now.Format("2006-01-02 15:04:05"), text)
+}
+
+// trimDecisions entfernt Zeilen, die aelter als cutoff sind. Zeilen ohne
+// lesbares Datum bleiben stehen.
+func trimDecisions(path string, cutoff time.Time) {
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) == 0 {
+		return
+	}
+	lines := strings.SplitAfter(string(data), "\n")
+	keep := 0
+	for keep < len(lines) {
+		l := lines[keep]
+		if len(l) < 19 {
+			break
+		}
+		t, err := time.ParseInLocation("2006-01-02 15:04:05", l[:19], time.Local)
+		if err != nil || !t.Before(cutoff) {
+			break
+		}
+		keep++
+	}
+	if keep == 0 {
+		return
+	}
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, []byte(strings.Join(lines[keep:], "")), 0o644) == nil {
+		_ = os.Rename(tmp, path)
+	}
 }
 
 // ── Easee ───────────────────────────────────────────────────────────────

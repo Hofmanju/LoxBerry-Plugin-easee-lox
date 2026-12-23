@@ -8,7 +8,7 @@ Type=simple
 Environment=EASEELOX_CONFIG=REPLACELBPCONFIGDIR/config.json
 Environment=EASEELOX_STATE=REPLACELBPCONFIGDIR/state.json
 Environment=EASEELOX_LIVE=REPLACELBPLOGDIR/live.json
-Environment=EASEELOX_DECISIONS=REPLACELBPLOGDIR/decisions.log
+Environment=EASEELOX_DECISIONS=REPLACELBPDATADIR/decisions.log
 ExecStart=REPLACELBPBINDIR/easeelox
 Restart=on-failure
 RestartSec=30

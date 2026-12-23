@@ -397,3 +397,16 @@ func TestSetAllow(t *testing.T) {
 		t.Fatal("Anstecken muss Stopp aufheben")
 	}
 }
+
+func TestTrimDecisions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "d.log")
+	now := time.Now()
+	old := now.Add(-20 * 24 * time.Hour).Format("2006-01-02 15:04:05")
+	recent := now.Add(-2 * 24 * time.Hour).Format("2006-01-02 15:04:05")
+	_ = os.WriteFile(path, []byte(old+" alt\n"+old+" alt2\n"+recent+" neu\n"), 0o644)
+	trimDecisions(path, now.Add(-decisionKeep))
+	b, _ := os.ReadFile(path)
+	if string(b) != recent+" neu\n" {
+		t.Fatalf("got %q", b)
+	}
+}

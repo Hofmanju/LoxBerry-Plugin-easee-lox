@@ -13,20 +13,23 @@ PSCRIPTFOLDER=$(dirname "$0")
 BINDIR="REPLACELBPBINDIR"
 CFGDIR="REPLACELBPCONFIGDIR"
 LOGDIR="REPLACELBPLOGDIR"
+DATADIR="REPLACELBPDATADIR"
 # Falls LoxBerry die Platzhalter oben nicht ersetzt hat: aus den Parametern
 # ableiten ($3=Plugin-Ordner, $5=LoxBerry-Verzeichnis).
 case "$BINDIR" in REPLACE*) BINDIR="${5:-/opt/loxberry}/bin/plugins/${3:-easeelox}" ;; esac
 case "$CFGDIR" in REPLACE*) CFGDIR="${5:-/opt/loxberry}/config/plugins/${3:-easeelox}" ;; esac
 case "$LOGDIR" in REPLACE*) LOGDIR="${5:-/opt/loxberry}/log/plugins/${3:-easeelox}" ;; esac
+case "$DATADIR" in REPLACE*) DATADIR="${5:-/opt/loxberry}/data/plugins/${3:-easeelox}" ;; esac
 # Platzhalter-Namen fuer die Vorlagen zusammengesetzt, damit LoxBerrys
 # Ersetzung in diesem Skript sie nicht schon vorher in Pfade verwandelt.
 PH_BIN="REPLACE""LBPBINDIR"
 PH_CFG="REPLACE""LBPCONFIGDIR"
 PH_LOG="REPLACE""LBPLOGDIR"
+PH_DATA="REPLACE""LBPDATADIR"
 SYSTEMDUNIT="/etc/systemd/system/easeelox.service"
 
-mkdir -p "$BINDIR" "$CFGDIR" "$LOGDIR"
-chown loxberry:loxberry "$LOGDIR" 2>/dev/null || true
+mkdir -p "$BINDIR" "$CFGDIR" "$LOGDIR" "$DATADIR"
+chown loxberry:loxberry "$LOGDIR" "$DATADIR" 2>/dev/null || true
 
 ARCH="$(dpkg --print-architecture 2>/dev/null || uname -m)"
 case "$ARCH" in
@@ -60,6 +63,15 @@ BACKUP_DIR="/tmp/easeelox-preupgrade-backup"
 for f in config.json secret.key state.json; do
   [ -f "$BACKUP_DIR/$f" ] && cp -a "$BACKUP_DIR/$f" "$CFGDIR/$f"
 done
+# Entscheidungsprotokoll liegt dauerhaft im Datenordner (14 Tage). Gesichertes
+# zurueckholen, beim ersten Mal das bisherige aus dem Log-Ordner uebernehmen.
+if [ -f "$BACKUP_DIR/decisions.log" ] && [ ! -s "$DATADIR/decisions.log" ]; then
+  cp -a "$BACKUP_DIR/decisions.log" "$DATADIR/decisions.log"
+fi
+if [ ! -f "$DATADIR/decisions.log" ] && [ -f "$LOGDIR/decisions.log" ]; then
+  cp -a "$LOGDIR/decisions.log" "$DATADIR/decisions.log"
+fi
+chown loxberry:loxberry "$DATADIR/decisions.log" 2>/dev/null || true
 rm -rf "$BACKUP_DIR"
 
 if [ ! -f "$CFGDIR/config.json" ]; then
@@ -73,6 +85,7 @@ sed \
   -e "s#$PH_BIN#$BINDIR#g" \
   -e "s#$PH_CFG#$CFGDIR#g" \
   -e "s#$PH_LOG#$LOGDIR#g" \
+  -e "s#$PH_DATA#$DATADIR#g" \
   "$PSCRIPTFOLDER/templates/system/etc/systemd/system/easeelox.service" > "$SYSTEMDUNIT"
 sed -e "s#$PH_LOG#$LOGDIR#g" \
   "$PSCRIPTFOLDER/templates/system/etc/logrotate.d/easeelox" > /etc/logrotate.d/easeelox
