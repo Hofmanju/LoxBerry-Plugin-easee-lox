@@ -42,6 +42,12 @@ type regInput struct {
 	// CanSwitch: Phasenwechsel moeglich. Im Live-Betrieb erst nach dem
 	// Phasentest; im Trockenlauf wird er simuliert.
 	CanSwitch bool
+
+	// Zielladung (Modus 5)
+	TargetSoC   int     // %
+	TargetMin   int     // Uhrzeit in Minuten nach Mitternacht
+	CarSoC      float64 // %
+	CarSoCValid bool
 }
 
 type regulator struct {
@@ -66,6 +72,12 @@ type regulator struct {
 	// lastMode: Modus im letzten Takt. Beim Wechsel in PV ohne Ueberschuss
 	// sofort pausieren (die Pausen-Verzoegerung ist fuer Wolken gedacht).
 	lastMode int
+
+	// Zielladung: volle Leistung laeuft (bis Ziel oder Zielzeit) und der
+	// zuletzt errechnete Startzeitpunkt (fuer Anzeige/Loxone).
+	targetFull     bool
+	targetDeadline time.Time
+	TargetStart    time.Time
 }
 
 func newRegulator(ctl config.ControlConfig, ch config.ChargingConfig) *regulator {
@@ -211,6 +223,13 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 		ev = append(ev, fmt.Sprintf("Phasen fest auf %d (Vorgabe)", in.PhaseSetting))
 	}
 
+	if in.Mode == config.ModeTarget {
+		return r.decideTarget(in, fixed, modeChanged, ev)
+	}
+	return r.decideMode(in, fixed, modeChanged, ev)
+}
+
+func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string) (Target, []string) {
 	switch in.Mode {
 	case config.ModeMax:
 		if !fixed && r.phases != 3 && in.CanSwitch {
@@ -359,6 +378,100 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 		}
 	}
 	return Target{Charge: true, Current: float64(c), Phases: p, Reason: reason}, ev
+}
+
+// nextDeadline: naechstes Auftreten der Uhrzeit (Minuten nach Mitternacht)
+// nach now, in der lokalen Zeit von now.
+func nextDeadline(now time.Time, min int) time.Time {
+	y, m, d := now.Date()
+	t := time.Date(y, m, d, min/60, min%60, 0, 0, now.Location())
+	if !t.After(now) {
+		t = t.AddDate(0, 0, 1)
+	}
+	return t
+}
+
+// planStart: wann muss mit voller Leistung (3 Phasen) begonnen werden, um
+// bis deadline von soc auf target % zu kommen?
+func (r *regulator) planStart(soc float64, target int, deadline time.Time) time.Time {
+	needKWh := (float64(target) - soc) / 100 * r.ch.CarCapacityKWh
+	if needKWh <= 0 {
+		return deadline
+	}
+	eff := r.ch.ChargeEfficiency
+	if eff <= 0.3 || eff > 1 {
+		eff = 0.9
+	}
+	// Das Fahrzeug zieht bei 15 A Freigabe ~13,8 A (Test 14.12.), daher
+	// zusaetzlich 10 % Abschlag auf die Box-Leistung.
+	kw := r.wattsFor(r.maxCurrent(3), 3) / 1000 * 0.9 * eff
+	if kw < 1 {
+		kw = 1
+	}
+	h := needKWh / kw
+	return deadline.Add(-time.Duration(h*float64(time.Hour)) - time.Duration(r.ch.TargetBufferMin)*time.Minute)
+}
+
+// decideTarget: Zielladung. Bis zum errechneten Start laedt das Fahrzeug
+// wie im Modus PV-Ueberschuss, danach mit voller Leistung (auch aus dem
+// Netz), bis das Ziel oder die Zielzeit erreicht ist.
+func (r *regulator) decideTarget(in regInput, fixed, modeChanged bool, ev []string) (Target, []string) {
+	clock := fmt.Sprintf("%02d:%02d", in.TargetMin/60, in.TargetMin%60)
+	goal := fmt.Sprintf("%d %% bis %s", in.TargetSoC, clock)
+	if r.targetFull && !in.Now.Before(r.targetDeadline) {
+		r.targetFull = false
+		if in.CarSoCValid {
+			ev = append(ev, fmt.Sprintf("Zielladung: Zielzeit %s erreicht, Fahrzeug bei %.0f %% (Ziel %d %%)", clock, in.CarSoC, in.TargetSoC))
+		} else {
+			ev = append(ev, "Zielladung: Zielzeit "+clock+" erreicht")
+		}
+	}
+	if !in.CarSoCValid {
+		// Ohne SoC laesst sich nicht planen: sicherheitshalber Mindeststrom
+		// plus Ueberschuss.
+		r.TargetStart = time.Time{}
+		pin := in
+		pin.Mode = config.ModeMin
+		t, ev := r.decideMode(pin, fixed, modeChanged, ev)
+		t.Reason = "Zielladung ohne Fahrzeug-SoC, daher " + t.Reason
+		return t, ev
+	}
+	if in.CarSoC >= float64(in.TargetSoC) {
+		if r.targetFull {
+			r.targetFull = false
+			ev = append(ev, fmt.Sprintf("Zielladung: Ziel %d %% erreicht (%.0f %%), weiter nur mit PV-Überschuss", in.TargetSoC, in.CarSoC))
+		}
+		r.TargetStart = time.Time{}
+		pin := in
+		pin.Mode = config.ModePV
+		t, ev := r.decideMode(pin, fixed, modeChanged, ev)
+		t.Reason = fmt.Sprintf("Ziel %d %% erreicht, PV: %s", in.TargetSoC, t.Reason)
+		return t, ev
+	}
+	deadline := nextDeadline(in.Now, in.TargetMin)
+	start := r.planStart(in.CarSoC, in.TargetSoC, deadline)
+	if !r.targetFull {
+		r.TargetStart = start
+	}
+	if !r.targetFull && !in.Now.Before(start) {
+		r.targetFull = true
+		r.targetDeadline = deadline
+		ev = append(ev, fmt.Sprintf("Zielladung: Start mit voller Leistung (Fahrzeug %.0f %%, Ziel %s)", in.CarSoC, goal))
+	}
+	if r.targetFull {
+		if !fixed && r.phases != 3 && in.CanSwitch {
+			r.doSwitch(in.Now, 3)
+			ev = append(ev, "Phasenwechsel 1 → 3 (Zielladung)")
+		}
+		r.charging = true
+		c := float64(r.maxCurrent(r.phases))
+		return Target{Charge: true, Current: c, Phases: r.phases, Reason: fmt.Sprintf("Zielladung %s: volle Leistung (Fahrzeug %.0f %%)", goal, in.CarSoC)}, ev
+	}
+	pin := in
+	pin.Mode = config.ModePV
+	t, ev := r.decideMode(pin, fixed, modeChanged, ev)
+	t.Reason = fmt.Sprintf("Zielladung %s, Netz ab %s: %s", goal, start.Format("15:04"), t.Reason)
+	return t, ev
 }
 
 // fmtA: Ampere mit hoechstens einer Nachkommastelle, deutsch (7 / 7,5).

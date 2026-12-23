@@ -381,6 +381,19 @@ print <<'HTML';
       <div class="field" style="max-width:260px"><label>Hysterese Hausspeicher (%)</label><input type="number" data-path="charging.battery_hysteresis" data-role="none" min="0" max="20"></div>
     </div>
     <div class="card">
+      <div class="card-title">Zielladung (Modus 5)</div>
+      <div class="hint" style="margin-bottom:12px">Das Fahrzeug lädt mit PV-Überschuss und ab dem errechneten Zeitpunkt mit voller Leistung, damit es zur Uhrzeit den Ziel-SoC hat. Ziel und Uhrzeit wirken sofort (Loxone kann sie über set/target_soc und set/target_time vorgeben), die übrigen Werte nach „Speichern“. <span id="target-start-info"></span></div>
+      <div class="row">
+        <div class="field"><label>Ziel-SoC Fahrzeug (%)</label><input type="number" id="set-target_soc" min="10" max="100" step="5" data-role="none" onchange="sendSet('target_soc')"></div>
+        <div class="field"><label>Fertig um (Uhrzeit)</label><input type="time" id="set-target_time" step="900" data-role="none" onchange="sendSet('target_time')"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Akku Fahrzeug nutzbar (kWh)</label><input type="number" data-path="charging.car_capacity_kwh" data-role="none" min="10" max="200" step="1"></div>
+        <div class="field"><label>Ladewirkungsgrad (0,5–1)</label><input type="number" data-path="charging.charge_efficiency" data-role="none" min="0.5" max="1" step="0.01"></div>
+        <div class="field"><label>Puffer vor der Uhrzeit (min)</label><input type="number" data-path="charging.target_buffer_min" data-role="none" min="0" max="240" step="5"></div>
+      </div>
+    </div>
+    <div class="card">
       <div class="card-title">Zeiten</div>
       <div class="row">
         <div class="field"><label>Reglertakt (s)</label><input type="number" data-path="control.loop_s" data-role="none" min="5"></div>
@@ -496,7 +509,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.24';
+const UI_BUILD = '0.3.25';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -509,6 +522,7 @@ const MODES = [
   {n: 2, name: 'Min. Ladeleistung', desc: 'Mindeststrom + Überschuss'},
   {n: 3, name: 'Max. Ladeleistung', desc: 'volle Leistung, 3-phasig'},
   {n: 4, name: 'Manuell', desc: 'fester Strom'},
+  {n: 5, name: 'Zielladung', desc: 'Ziel-SoC bis Uhrzeit'},
 ];
 
 const SOURCES = [
@@ -895,7 +909,9 @@ function applyLive(r) {
   byId('t-lastobs').textContent = l.last_observation ? 'letzter Wert ' + new Date(l.last_observation).toLocaleTimeString('de-DE') : '';
 
   const s = l.settings || {};
-  ['battery_boost_soc', 'battery_boost_w', 'tolerance_w'].forEach(k => { const el = byId('set-' + k); if (document.activeElement !== el && s[k] !== undefined) el.value = s[k]; });
+  ['battery_boost_soc', 'battery_boost_w', 'tolerance_w', 'target_soc'].forEach(k => { const el = byId('set-' + k); if (document.activeElement !== el && s[k] !== undefined) el.value = s[k]; });
+  { const el = byId('set-target_time'); if (document.activeElement !== el && s.target_min !== undefined) el.value = String(Math.floor(s.target_min / 60)).padStart(2, '0') + ':' + String(s.target_min % 60).padStart(2, '0'); }
+  byId('target-start-info').textContent = st.target_start && st.target_start !== '-' ? 'Volle Leistung ab ' + st.target_start + ' Uhr.' : '';
   byId('set-battery_priority').dataset.checked = s.battery_priority ? 'true' : 'false';
   const th = byId('set-battery_soc_threshold');
   if (document.activeElement !== th && s.battery_soc_threshold) { th.value = s.battery_soc_threshold; byId('set-threshold-label').textContent = s.battery_soc_threshold + ' %'; }
@@ -955,7 +971,7 @@ async function restartService() {
 
 // ── Loxone-Import ─────────────────────────────────────────────────────
 const STATE_TOPICS = [
-  ['mode', 'aktiver Modus 1–4'], ['mode_name', 'Modus als Text'], ['status', 'Status als Text'],
+  ['mode', 'aktiver Modus 1–5'], ['mode_name', 'Modus als Text'], ['status', 'Status als Text'],
   ['status_code', '0 kein Fahrzeug, 1 wartet, 2 lädt PV, 3 lädt Netz, 4 pausiert, 5 Phasenwechsel, 6 fertig, 9 Fehler'],
   ['power_w', 'Ladeleistung W'], ['current_a', 'Ladestrom-Vorgabe A'], ['phases', 'aktive Phasen'],
   ['surplus_w', 'Überschuss W (gemittelt)'], ['surplus_now_w', 'Überschuss W (aktuell)'],
@@ -967,11 +983,12 @@ const STATE_TOPICS = [
   ['op_mode', 'Easee-Betriebszustand 1–6'], ['power_kw', 'Ladeleistung kW'], ['allow', 'Laden erlaubt (von Loxone) 0/1'],
   ['phase_auto', 'Phasenautomatik off / dry / live'], ['phase_switches_today', 'Phasenwechsel heute'],
   ['control', 'Regler: aus / trockenlauf / aktiv'], ['control_reason', 'Begründung der letzten Entscheidung (Text)'],
+  ['target_soc', 'Zielladung: Ziel-SoC %'], ['target_time', 'Zielladung: Uhrzeit (Text)'], ['target_start', 'Zielladung: Start volle Leistung (Text, - = keiner)'],
   ['target_charge', 'Regler will laden 0/1'], ['target_current_a', 'Regler-Ziel Ladestrom A'], ['target_phases', 'Regler-Ziel Phasen'],
 ];
 const BRIDGE_TOPICS = [['status', 'online/offline'], ['signalr', 'connected/disconnected'], ['heartbeat', 'Unix-Zeit alle 60 s (Watchdog)']];
 const SET_TOPICS = [
-  ['set/mode', 'Lademodus', 'analog', '1–4'], ['set/min_current', 'Mindeststrom', 'analog', '6–32 A'],
+  ['set/mode', 'Lademodus', 'analog', '1–5, 99 = Manuell'], ['set/target_soc', 'Zielladung: Ziel-SoC', 'analog', '10–100 %'], ['set/target_time', 'Zielladung: Uhrzeit', 'analog', 'Stunden (7,5) oder 07:30'], ['set/min_current', 'Mindeststrom', 'analog', '6–32 A'],
   ['set/manual_current', 'Strom Manuell', 'analog', '0, 6–32 A'], ['set/manual_kw', 'Leistung Manuell (Wallbox-Baustein „Limit“)', 'analog', '0 = Pause, kW'],
   ['set/battery_priority', 'Hausspeicher-Vorrang (nur Quelle Netzleistung)', 'bool', '0/1'],
   ['set/battery_soc_threshold', 'SoC-Schwelle Hausspeicher (nur Quelle Netzleistung)', 'analog', '80–100 %'], ['set/battery_boost_soc', 'Hausspeicher-Zuschuss ab SoC', 'analog', '50–100 %'], ['set/battery_boost_w', 'Hausspeicher-Zuschuss / erhöhter Spielraum', 'analog', '0–3000 W'], ['set/tolerance_w', 'Spielraum über Empfehlung', 'analog', '0–2000 W'], ['in/recommend_kw', 'Empfehlung Energiemanager (Quelle „Empfehlung“)', 'analog', 'kW'], ['set/phases', 'Phasen', 'analog', '0 auto, 1, 3'], ['set/allow', 'Laden erlaubt (Wallbox-Baustein, Ausgang „Laden erlaubt“), 0 = Pause in jedem Modus', 'bool', '0/1'],

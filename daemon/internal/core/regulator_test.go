@@ -288,3 +288,63 @@ func TestRegStoppedPausesEveryMode(t *testing.T) {
 		}
 	}
 }
+
+func TestRegTargetCharge(t *testing.T) {
+	s := newSim(t, config.ModeTarget)
+	s.now = time.Date(2026, 12, 23, 18, 0, 0, 0, time.Local)
+	// 40 % -> 80 % bei 77 kWh = 30,8 kWh; 16 A*3*230*0,9*0,9 = 8,94 kW -> 3,44 h
+	// + 30 min Puffer: Start ca. 03:03 fuer 07:00
+	s.in.TargetSoC, s.in.TargetMin, s.in.CarSoC, s.in.CarSoCValid = 80, 7*60, 40, true
+	if tg := s.run(0, time.Minute); tg.Charge || !strings.Contains(tg.Reason, "Netz ab 03:0") {
+		t.Fatalf("vor dem Start nur PV: %+v", tg)
+	}
+	s.now = time.Date(2026, 12, 24, 3, 10, 0, 0, time.Local)
+	tg := s.run(0, time.Minute)
+	if !tg.Charge || tg.Current != 16 || tg.Phases != 3 {
+		t.Fatalf("volle Leistung erwartet: %+v", tg)
+	}
+	// SoC steigt, Plan verschiebt sich - es bleibt bei voller Leistung
+	s.in.CarSoC = 60
+	if tg := s.run(0, time.Minute); !tg.Charge || tg.Current != 16 {
+		t.Fatalf("muss weiterladen: %+v", tg)
+	}
+	// Ziel erreicht -> nur noch PV, ohne Ueberschuss Pause nach StopDelay
+	s.in.CarSoC = 80
+	s.run(0, 6*time.Minute)
+	if tg := s.run(0, time.Minute); tg.Charge || !strings.Contains(tg.Reason, "erreicht") {
+		t.Fatalf("Pause nach Ziel erwartet: %+v", tg)
+	}
+	if !strings.Contains(strings.Join(s.log, "\n"), "Ziel 80 % erreicht") {
+		t.Fatalf("Protokoll: %v", s.log)
+	}
+}
+
+func TestRegTargetDeadlineAndNoSoC(t *testing.T) {
+	s := newSim(t, config.ModeTarget)
+	s.now = time.Date(2026, 12, 24, 6, 50, 0, 0, time.Local)
+	s.in.TargetSoC, s.in.TargetMin, s.in.CarSoC, s.in.CarSoCValid = 80, 7*60, 50, true
+	if tg := s.run(0, time.Minute); !tg.Charge {
+		t.Fatalf("knapp vor Zielzeit: volle Leistung erwartet: %+v", tg)
+	}
+	// Zielzeit vorbei: naechstes Ziel morgen 07:00 -> wieder PV
+	s.now = time.Date(2026, 12, 24, 7, 0, 10, 0, time.Local)
+	s.run(0, 6*time.Minute)
+	if tg := s.run(0, time.Minute); tg.Charge {
+		t.Fatalf("nach Zielzeit nur PV: %+v", tg)
+	}
+	s.in.CarSoCValid = false
+	if tg := s.run(0, time.Minute); !tg.Charge || tg.Current != 6 {
+		t.Fatalf("ohne SoC Mindeststrom: %+v", tg)
+	}
+}
+
+func TestParseClock(t *testing.T) {
+	for in, want := range map[string]int{"7:30": 450, "07:00": 420, "7,5": 450, "6.25": 375, "24": 0} {
+		if m, ok := parseClock(in); !ok || m != want {
+			t.Fatalf("%s -> %d %v", in, m, ok)
+		}
+	}
+	if _, ok := parseClock("25:00"); ok {
+		t.Fatal("25:00 gueltig?")
+	}
+}

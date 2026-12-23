@@ -23,6 +23,9 @@ type Settings struct {
 	// Stopped: Loxone-Wallbox-Baustein meldet "Laden erlaubt" = 0
 	// (Stopp-Knopf, App-Pause). Pausiert in jedem Modus.
 	Stopped bool `json:"stopped"`
+	// Zielladung: Ziel-SoC (%) und Uhrzeit (Minuten nach Mitternacht).
+	TargetSoC int `json:"target_soc"`
+	TargetMin int `json:"target_min"`
 }
 
 func defaultSettings(c *config.Config) Settings {
@@ -36,6 +39,8 @@ func defaultSettings(c *config.Config) Settings {
 		BatteryBoostSoC:     c.Charging.BatteryBoostSoC,
 		ToleranceW:          c.Charging.ToleranceW,
 		Phases:              c.Charging.Phases,
+		TargetSoC:           c.Charging.DefaultTargetSoC,
+		TargetMin:           c.Charging.DefaultTargetMin,
 	}
 }
 
@@ -74,6 +79,12 @@ func (s Settings) sanitize(c *config.Config) Settings {
 	}
 	if s.Phases != 0 && s.Phases != 1 && s.Phases != 3 {
 		s.Phases = d.Phases
+	}
+	if s.TargetSoC < 10 || s.TargetSoC > 100 {
+		s.TargetSoC = d.TargetSoC
+	}
+	if s.TargetMin < 0 || s.TargetMin >= 24*60 {
+		s.TargetMin = d.TargetMin
 	}
 	return s
 }

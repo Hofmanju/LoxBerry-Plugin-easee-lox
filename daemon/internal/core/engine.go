@@ -236,6 +236,8 @@ func (e *Engine) subscribe(c mqtt.Client) {
 	sub(e.topic("set/battery_boost_soc"), e.setHandler("battery_boost_soc"))
 	sub(e.topic("set/tolerance_w"), e.setHandler("tolerance_w"))
 	sub(e.topic("set/phases"), e.setHandler("phases"))
+	sub(e.topic("set/target_soc"), e.setHandler("target_soc"))
+	sub(e.topic("set/target_time"), e.setHandler("target_time"))
 	sub(e.topic("cmd/phasetest"), e.phaseTestHandler)
 
 	s := e.cfg.Sources
@@ -307,6 +309,15 @@ func (e *Engine) sourceHandler(dst *sample, src config.Source) mqtt.MessageHandl
 func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 	return func(_ mqtt.Client, msg mqtt.Message) {
 		payload := strings.TrimSpace(string(msg.Payload()))
+		if name == "target_time" {
+			// "07:30" oder Stunden als Zahl (7,5) aus einem Loxone-Regler
+			if m, ok := parseClock(payload); ok {
+				payload = strconv.Itoa(m)
+			} else {
+				log.Printf("set/%s: %q ist keine Uhrzeit", name, payload)
+				return
+			}
+		}
 		f, err := parseNumber(payload)
 		if err != nil {
 			log.Printf("set/%s: %q ist keine Zahl", name, payload)
@@ -328,7 +339,7 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			if config.ValidMode(v) {
 				s.Mode = v
 			} else {
-				problem = "Modus muss 1-4 sein"
+				problem = "Modus muss 1-5 oder 99 sein"
 			}
 		case "min_current":
 			if v >= ch.MinCurrent && v <= ch.MaxCurrent3P {
@@ -411,6 +422,14 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			} else {
 				problem = "erlaubt 0, 1 oder 3"
 			}
+		case "target_soc":
+			if v >= 10 && v <= 100 {
+				s.TargetSoC = v
+			} else {
+				problem = "erlaubt 10-100 %"
+			}
+		case "target_time":
+			s.TargetMin = v
 		}
 		if problem != "" {
 			e.mu.Unlock()
@@ -460,8 +479,33 @@ func settingText(name string, o, n Settings) string {
 		return fmt.Sprintf("SoC-Schwelle Hausspeicher %d → %d %%", o.BatterySoCThreshold, n.BatterySoCThreshold)
 	case "phases":
 		return fmt.Sprintf("Phasen %s → %s", phasesText(o.Phases), phasesText(n.Phases))
+	case "target_soc":
+		return fmt.Sprintf("Zielladung: Ziel %d → %d %%", o.TargetSoC, n.TargetSoC)
+	case "target_time":
+		return fmt.Sprintf("Zielladung: Uhrzeit %s → %s", clockText(o.TargetMin), clockText(n.TargetMin))
 	}
 	return name
+}
+
+func clockText(min int) string { return fmt.Sprintf("%02d:%02d", min/60, min%60) }
+
+// parseClock liest "7:30", "07:30" oder Stunden als Zahl ("7,5", "7.5").
+// Ergebnis: Minuten nach Mitternacht (0-1439).
+func parseClock(s string) (int, bool) {
+	s = strings.TrimSpace(s)
+	if h, m, ok := strings.Cut(s, ":"); ok {
+		hh, err1 := strconv.Atoi(strings.TrimSpace(h))
+		mm, err2 := strconv.Atoi(strings.TrimSpace(m))
+		if err1 != nil || err2 != nil || hh < 0 || hh > 24 || mm < 0 || mm > 59 {
+			return 0, false
+		}
+		return (hh*60 + mm) % (24 * 60), true
+	}
+	f, err := parseNumber(s)
+	if err != nil || f < 0 || f > 24 {
+		return 0, false
+	}
+	return int(math.Round(f*60)) % (24 * 60), true
 }
 
 func onOff(b bool) string {
@@ -851,6 +895,10 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		BoxMaxA:      int(e.maxCurrent),
 		BoxCharging:  boxCharging,
 		CanSwitch:    canSwitch,
+		TargetSoC:    e.settings.TargetSoC,
+		TargetMin:    e.settings.TargetMin,
+		CarSoC:       e.carSoC.v,
+		CarSoCValid:  !e.carSoC.t.IsZero() && e.carSoC.err == "",
 	}
 	old := e.target
 	t, events := e.reg.step(in)
@@ -1178,6 +1226,15 @@ func (e *Engine) stateValues() map[string]string {
 		"phase_switches_today":    itoa(e.reg.SwitchesToday(time.Now())),
 		"phase_auto":              e.cfg.Control.PhaseAuto,
 		"allow":                   btoa(!s.Stopped),
+		"target_soc":              itoa(s.TargetSoC),
+		"target_time":             clockText(s.TargetMin),
+		// Errechneter Start mit voller Leistung (Zielladung), sonst leer.
+		"target_start": func() string {
+			if s.Mode == config.ModeTarget && !e.reg.TargetStart.IsZero() {
+				return e.reg.TargetStart.Format("15:04")
+			}
+			return "-"
+		}(),
 	}
 	if e.opModeKnown {
 		v["car_connected"] = btoa(carConnected(e.opMode))

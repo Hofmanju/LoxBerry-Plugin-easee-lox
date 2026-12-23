@@ -89,6 +89,14 @@ type ChargingConfig struct {
 	// BatteryBoostSoC: ab diesem Akku-SoC (%) gilt der Zuschuss.
 	BatteryBoostSoC int `json:"battery_boost_soc"`
 	Phases          int `json:"phases"` // 0 = automatisch, 1, 3
+
+	// Zielladung: Startwerte fuer Ziel-SoC und Uhrzeit (Minuten nach
+	// Mitternacht), Akkugroesse des Fahrzeugs, Ladeverluste und Puffer.
+	DefaultTargetSoC int     `json:"default_target_soc"`
+	DefaultTargetMin int     `json:"default_target_min"`
+	CarCapacityKWh   float64 `json:"car_capacity_kwh"`
+	ChargeEfficiency float64 `json:"charge_efficiency"`
+	TargetBufferMin  int     `json:"target_buffer_min"`
 }
 
 // ControlConfig: Zeiten und Schwellen des Reglers.
@@ -145,6 +153,7 @@ func Defaults() Config {
 			Voltage: 230, MinCurrent: 6, MaxCurrent1P: 16, MaxCurrent3P: 16, ReserveW: 200,
 			DefaultMode: ModePV, DefaultMinCurrent: 6, DefaultManualCurrent: 10,
 			BatteryPriority: true, BatterySoCThreshold: 90, BatteryHysteresis: 3, BatteryBoostW: 700, BatteryBoostSoC: 90, ToleranceW: 200, Phases: 0,
+			DefaultTargetSoC: 80, DefaultTargetMin: 7 * 60, CarCapacityKWh: 77, ChargeEfficiency: 0.9, TargetBufferMin: 30,
 		},
 		Control: ControlConfig{
 			Mode: "dry", LoopS: 10, AverageS: 60, SendIntervalS: 30,
@@ -162,6 +171,7 @@ const (
 	ModeMin    = 2 // Min. Ladeleistung
 	ModeMax    = 3 // Max. Ladeleistung
 	ModeManual = 4 // Manuell
+	ModeTarget = 5 // Zielladung: bis Uhrzeit X auf Y % Fahrzeug-SoC
 )
 
 var ModeNames = map[int]string{
@@ -169,6 +179,7 @@ var ModeNames = map[int]string{
 	ModeMin:    "Min. Ladeleistung",
 	ModeMax:    "Max. Ladeleistung",
 	ModeManual: "Manuell",
+	ModeTarget: "Zielladung",
 }
 
 func ValidMode(m int) bool { _, ok := ModeNames[m]; return ok }
