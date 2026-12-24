@@ -77,10 +77,6 @@ type regulator struct {
 	// zuletzt errechnete Startzeitpunkt (fuer Anzeige/Loxone).
 	targetFull     bool
 	targetDeadline time.Time
-	// targetDoneFor: Ziel fuer diese Zielzeit erreicht. Bis dahin kein
-	// neuer Netzstart, auch wenn der SoC wieder um 1 % sinkt (24.12.:
-	// Fahrzeug meldete nach Erreichen 79 %, Plugin startete erneut).
-	targetDoneFor time.Time
 	TargetStart    time.Time
 }
 
@@ -440,11 +436,7 @@ func (r *regulator) decideTarget(in regInput, fixed, modeChanged bool, ev []stri
 		t.Reason = "Zielladung ohne Fahrzeug-SoC, daher " + t.Reason
 		return t, ev
 	}
-	deadline := nextDeadline(in.Now, in.TargetMin)
-	done := in.CarSoC >= float64(in.TargetSoC) ||
-		(r.targetDoneFor.Equal(deadline) && in.CarSoC >= float64(in.TargetSoC)-3)
-	if done {
-		r.targetDoneFor = deadline
+	if in.CarSoC >= float64(in.TargetSoC) {
 		if r.targetFull {
 			r.targetFull = false
 			ev = append(ev, fmt.Sprintf("Zielladung: Ziel %d %% erreicht (%.0f %%), weiter nur mit PV-Überschuss", in.TargetSoC, in.CarSoC))
@@ -456,6 +448,7 @@ func (r *regulator) decideTarget(in regInput, fixed, modeChanged bool, ev []stri
 		t.Reason = fmt.Sprintf("Ziel %d %% erreicht, PV: %s", in.TargetSoC, t.Reason)
 		return t, ev
 	}
+	deadline := nextDeadline(in.Now, in.TargetMin)
 	start := r.planStart(in.CarSoC, in.TargetSoC, deadline)
 	if !r.targetFull {
 		r.TargetStart = start

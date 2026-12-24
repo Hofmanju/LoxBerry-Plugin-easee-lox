@@ -348,18 +348,3 @@ func TestParseClock(t *testing.T) {
 		t.Fatal("25:00 gueltig?")
 	}
 }
-
-func TestRegTargetNoRestartAfterReached(t *testing.T) {
-	s := newSim(t, config.ModeTarget)
-	s.now = time.Date(2026, 12, 24, 6, 58, 0, 0, time.Local)
-	s.in.TargetSoC, s.in.TargetMin, s.in.CarSoC, s.in.CarSoCValid = 80, 7*60+30, 79, true
-	if tg := s.run(0, time.Minute); !tg.Charge {
-		t.Fatalf("volle Leistung erwartet: %+v", tg)
-	}
-	s.in.CarSoC = 80
-	s.run(0, 3*time.Minute)
-	s.in.CarSoC = 79 // Fahrzeug meldet nach Ladeende wieder 79 %
-	if tg := s.run(0, 20*time.Minute); tg.Charge {
-		t.Fatalf("kein erneuter Netzstart: %+v", tg)
-	}
-}
