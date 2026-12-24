@@ -66,9 +66,9 @@ type regulator struct {
 	// Startschub: Ladung beginnt mit vollem Strom (boostStart gesetzt),
 	// bis die Box 30 s laedt oder StartBoostS um ist.
 	boostStart, boostOK time.Time
-	lastSwitch    time.Time
-	switchDay     string
-	switchesToday int
+	lastSwitch          time.Time
+	switchDay           string
+	switchesToday       int
 	// lastMode: Modus im letzten Takt. Beim Wechsel in PV ohne Ueberschuss
 	// sofort pausieren (die Pausen-Verzoegerung ist fuer Wolken gedacht).
 	lastMode int

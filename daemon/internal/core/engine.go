@@ -111,7 +111,7 @@ type Engine struct {
 	lastTick              time.Time
 
 	// Regler
-	reg     *regulator
+	reg *regulator
 	// Entscheidungsprotokoll: eigene Sperre, unabhaengig von e.mu.
 	logMu    sync.Mutex
 	lastTrim time.Time
@@ -119,9 +119,9 @@ type Engine struct {
 	// Rechnet mit denselben Werten, schaltet aber nichts.
 	shadow       *regulator
 	shadowTarget Target
-	target  Target
-	sent    sentState
-	control EaseeControl
+	target       Target
+	sent         sentState
+	control      EaseeControl
 
 	// Box-Werte fuer Phasentest und Anzeige
 	phaseMode     int
@@ -139,9 +139,9 @@ type Engine struct {
 	// unsere Vorgabe. Dann duerfen Start/Fortsetzen auch vor der ersten
 	// Ladung gesendet werden (Zielladung nachts).
 	sessionReady bool
-	lastKick       time.Time
-	kicks          int
-	waitingSince   time.Time // Box wartet auf Start seit
+	lastKick     time.Time
+	kicks        int
+	waitingSince time.Time // Box wartet auf Start seit
 
 	client          mqtt.Client
 	mqttState       string
@@ -491,6 +491,8 @@ func settingText(name string, o, n Settings) string {
 	}
 	return name
 }
+
+func targetLabel(soc, min int) string { return fmt.Sprintf("Ziel%3d%% %s", soc, clockText(min)) }
 
 func clockText(min int) string { return fmt.Sprintf("%02d:%02d", min/60, min%60) }
 
@@ -1236,6 +1238,8 @@ func (e *Engine) stateValues() map[string]string {
 		"allow":                   btoa(!s.Stopped),
 		"target_soc":              itoa(s.TargetSoC),
 		"target_time":             clockText(s.TargetMin),
+		// Fester Text fuer Loxone/KNX (DPT 16 = 14 Zeichen): "Ziel 80% 07:30"
+		"target_label": targetLabel(s.TargetSoC, s.TargetMin),
 		// Errechneter Start mit voller Leistung (Zielladung), sonst leer.
 		"target_start": func() string {
 			if s.Mode == config.ModeTarget && !e.reg.TargetStart.IsZero() {

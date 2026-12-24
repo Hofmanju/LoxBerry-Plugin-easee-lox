@@ -983,7 +983,7 @@ const STATE_TOPICS = [
   ['op_mode', 'Easee-Betriebszustand 1–6'], ['power_kw', 'Ladeleistung kW'], ['allow', 'Laden erlaubt (von Loxone) 0/1'],
   ['phase_auto', 'Phasenautomatik off / dry / live'], ['phase_switches_today', 'Phasenwechsel heute'],
   ['control', 'Regler: aus / trockenlauf / aktiv'], ['control_reason', 'Begründung der letzten Entscheidung (Text)'],
-  ['target_soc', 'Zielladung: Ziel-SoC %'], ['target_time', 'Zielladung: Uhrzeit (Text)'], ['target_start', 'Zielladung: Start volle Leistung (Text, - = keiner)'],
+  ['target_soc', 'Zielladung: Ziel-SoC %'], ['target_time', 'Zielladung: Uhrzeit (Text)'], ['target_label', 'Zielladung als Text, immer 14 Zeichen (Ziel 80% 07:30), für KNX/Statusbaustein'], ['target_start', 'Zielladung: Start volle Leistung (Text, - = keiner)'],
   ['target_charge', 'Regler will laden 0/1'], ['target_current_a', 'Regler-Ziel Ladestrom A'], ['target_phases', 'Regler-Ziel Phasen'],
 ];
 const BRIDGE_TOPICS = [['status', 'online/offline'], ['signalr', 'connected/disconnected'], ['heartbeat', 'Unix-Zeit alle 60 s (Watchdog)']];

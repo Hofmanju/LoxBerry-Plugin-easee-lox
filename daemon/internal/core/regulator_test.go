@@ -348,3 +348,14 @@ func TestParseClock(t *testing.T) {
 		t.Fatal("25:00 gueltig?")
 	}
 }
+
+func TestTargetLabel(t *testing.T) {
+	for _, c := range []struct {
+		soc, min int
+		want     string
+	}{{80, 450, "Ziel 80% 07:30"}, {100, 1425, "Ziel100% 23:45"}} {
+		if got := targetLabel(c.soc, c.min); got != c.want || len(got) != 14 {
+			t.Fatalf("%q", got)
+		}
+	}
+}
