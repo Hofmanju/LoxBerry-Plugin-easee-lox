@@ -158,7 +158,7 @@ type Config struct {
 // Defaults liefert eine vollstaendig mit Startwerten belegte Konfiguration.
 func Defaults() Config {
 	return Config{
-		Loxone: LoxoneConfig{AlarmName: "Fahrzeug fertig um", UseLoxBerry: false, MSNo: 1, Port: 80},
+		Loxone: LoxoneConfig{AlarmName: "Fahrzeug fertig um", UseLoxBerry: true, MSNo: 1, Port: 80},
 		MQTT:   MQTTConfig{UseLocalBroker: true, Port: 1883, TopicPrefix: "easeelox/", ClientID: "easeelox"},
 		Sources: SourcesConfig{
 			SurplusMode: "grid",
