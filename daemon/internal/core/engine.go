@@ -492,7 +492,12 @@ func settingText(name string, o, n Settings) string {
 	return name
 }
 
-func targetLabel(soc, min int) string { return fmt.Sprintf("Ziel%3d%% %s", soc, clockText(min)) }
+func targetLabel(soc, min int) string {
+	if soc >= 100 {
+		return "Ziel Max " + clockText(min)
+	}
+	return fmt.Sprintf("Ziel%3d%% %s", soc, clockText(min))
+}
 
 func clockText(min int) string { return fmt.Sprintf("%02d:%02d", min/60, min%60) }
 
