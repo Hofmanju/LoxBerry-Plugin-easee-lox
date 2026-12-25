@@ -12,7 +12,7 @@ Grundlage ist [EaseeMQTT v0.1.12](https://github.com/Holzmusik/LoxBerry-Plugin-E
 ## Installation und Updates
 
 1. Plugin-ZIP `easeelox-<version>.zip` aus dem neuesten
-   [Release](https://github.com/Hofmanju/easee-lox/releases/latest) laden.
+   [Release](https://github.com/Hofmanju/LoxBerry-Plugin-easee-lox/releases/latest) laden.
 2. LoxBerry → Plugin-Verwaltung → ZIP installieren.
 
 Das Programm liegt fertig kompiliert im ZIP (arm64, armhf, amd64); die
