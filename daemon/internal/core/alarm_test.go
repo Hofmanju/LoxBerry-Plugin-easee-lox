@@ -14,6 +14,7 @@ func TestAlarmSoC(t *testing.T) {
 	for name, want := range map[string]int{
 		"Pendeln 30%": 30, "Wochenende 50 %": 50, "Fahrt Max": 100, "MAX": 100,
 		"Fahrt 120%": 100, "5%": 10, "Wecker": 80, "Maxi": 80,
+		"Pendeln 30": 30, "Wochenende 50": 50, "Fahrt 2 90": 90, "Fahrt 90 Max": 90,
 	} {
 		if got := alarmSoC(name, 80); got != want {
 			t.Errorf("%q: %d, erwartet %d", name, got, want)

@@ -21,13 +21,22 @@ type alarmPlan struct {
 
 var (
 	reSoC = regexp.MustCompile(`(\d{1,3})\s*%`)
+	// Ohne %-Zeichen: letzte allein stehende Zahl ("Pendeln 30"). Die
+	// Loxone-App verliert das % beim Bearbeiten eines Eintrags.
+	reNum = regexp.MustCompile(`\b(\d{1,3})\b`)
 	reMax = regexp.MustCompile(`(?i)\bmax\b`)
 )
 
-// alarmSoC liest das Ziel aus dem Namen: "30%" -> 30, "Max" -> 100.
+// alarmSoC liest das Ziel aus dem Namen: "30%" oder "30" -> 30, "Max" -> 100.
 // Ohne Angabe gilt def.
 func alarmSoC(name string, def int) int {
-	if m := reSoC.FindStringSubmatch(name); m != nil {
+	m := reSoC.FindStringSubmatch(name)
+	if m == nil {
+		if all := reNum.FindAllStringSubmatch(name, -1); all != nil {
+			m = all[len(all)-1]
+		}
+	}
+	if m != nil {
 		v, _ := strconv.Atoi(m[1])
 		if v < 10 {
 			v = 10

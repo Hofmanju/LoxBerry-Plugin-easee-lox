@@ -385,7 +385,7 @@ print <<'HTML';
       <div class="hint" style="margin-bottom:12px">Das Fahrzeug lädt mit PV-Überschuss und ab dem errechneten Zeitpunkt mit voller Leistung, damit es zur Uhrzeit den Ziel-SoC hat. Ziel und Uhrzeit wirken sofort (Loxone kann sie über set/target_soc und set/target_time vorgeben), die übrigen Werte nach „Speichern“. <span id="target-start-info"></span></div>
       <div class="checkfield"><div class="toggle" id="alarm_enabled" data-path="loxone.alarm_enabled" onclick="toggleCfg('alarm_enabled')"></div><label onclick="toggleCfg('alarm_enabled')">Ziel und Uhrzeit aus dem Loxone-Wecker lesen</label></div>
       <div id="alarm-fields">
-        <div class="hint" style="margin-bottom:12px">Jeder aktive Eintrag des Wecker-Bausteins ist ein Ladeziel: Uhrzeit und Wochentage aus dem Eintrag, das Ziel aus seinem Namen („Pendeln 30%“, „Fahrt Max“; ohne Angabe gilt der Ziel-SoC unten). Haben mehrere Einträge denselben Tag, gilt das höchste Ziel. Das Plugin liest den Wecker direkt vom Miniserver; der Benutzer braucht nur das Recht, den Wecker zu sehen. Status: <b id="alarm-status">–</b></div>
+        <div class="hint" style="margin-bottom:12px">Jeder aktive Eintrag des Wecker-Bausteins ist ein Ladeziel: Uhrzeit und Wochentage aus dem Eintrag, das Ziel aus seinem Namen („Pendeln 30“ oder „Pendeln 30%“, „Fahrt Max“; ohne Zahl gilt der Ziel-SoC unten). Haben mehrere Einträge denselben Tag, gilt das höchste Ziel. Das Plugin liest den Wecker direkt vom Miniserver; der Benutzer braucht nur das Recht, den Wecker zu sehen. Status: <b id="alarm-status">–</b></div>
         <div class="row">
           <div class="field"><label>Name des Wecker-Bausteins</label><input type="text" data-path="loxone.alarm_name" data-role="none"></div>
           <div class="field"><label>Nächstes Ziel</label><input type="text" id="alarm-next" readonly data-role="none"></div>
@@ -527,7 +527,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.29';
+const UI_BUILD = '0.3.30';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
