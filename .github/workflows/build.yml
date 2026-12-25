@@ -26,8 +26,22 @@ jobs:
         with:
           name: easeelox-plugin
           path: dist/*.zip
+      - name: release.cfg fuer LoxBerry-Auto-Update
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION="$(sed -n 's/^VERSION=//p' plugin.cfg | head -1)"
+          TAG="${GITHUB_REF_NAME}"
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "Tag $TAG passt nicht zu plugin.cfg VERSION=$VERSION" >&2; exit 1
+          fi
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          printf '[AUTOUPDATE]\nVERSION=%s\nARCHIVEURL=%s/easeelox-%s.zip\nINFOURL=https://github.com/%s/releases/tag/%s\n' \
+            "$VERSION" "$BASE" "$VERSION" "$GITHUB_REPOSITORY" "$TAG" > dist/release.cfg
+          cat dist/release.cfg
       - name: Release anlegen
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: |
+            dist/*.zip
+            dist/release.cfg

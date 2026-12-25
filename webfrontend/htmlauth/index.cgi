@@ -395,7 +395,7 @@ print <<'HTML';
           <div class="field"><label>Miniserver (LoxBerry)</label><select id="lx_ms_no" data-path="loxone.ms_no" data-type="int" data-role="none"></select></div>
         </div>
         <div class="row" id="lx-own-row">
-          <div class="field"><label>Miniserver-Adresse</label><input type="text" data-path="loxone.host" data-role="none" placeholder="192.168.16.110"></div>
+          <div class="field"><label>Miniserver-Adresse</label><input type="text" data-path="loxone.host" data-role="none" placeholder="192.168.1.77"></div>
           <div class="field"><label>Port (HTTP)</label><input type="number" data-path="loxone.port" data-role="none" min="1" max="65535"></div>
           <div class="field"><label>Benutzer</label><input type="text" data-path="loxone.username" data-role="none"></div>
           <div class="field"><label>Passwort</label><input type="password" id="loxone_password" data-path="loxone.password" data-role="none"></div>
@@ -527,7 +527,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.30';
+const UI_BUILD = '0.3.31';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;

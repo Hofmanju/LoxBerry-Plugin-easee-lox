@@ -1,73 +1,63 @@
 # Easee-Lox
 
-LoxBerry-Plugin für die Easee-Home-Wallbox. Easee-Lox soll die Wallbox selbst
-regeln: Loxone wählt nur noch den Lademodus und zeigt Werte an, Überschuss-,
-Batterie- und Phasenlogik laufen im Plugin.
-
-**Stand 0.3.0 (Schritt 4 des Umsetzungsplans):** Das Plugin verbindet sich mit
-der Easee-Cloud und dem MQTT-Broker, liest alle Eingangswerte, rechnet den
-Überschuss und nimmt Modus und Vorgaben von Loxone entgegen. Der Regler läuft
-standardmäßig im **Trockenlauf**: Er entscheidet über Strom und Phasen, zeigt
-das in der Übersicht und schreibt es ins Protokoll, **sendet aber nichts an die
-Wallbox**. Die bisherige Loxone-Logik läuft unverändert weiter.
-
-Betriebsart (Seite Regelung, `control.mode`): `dry` Trockenlauf, `live` steuert
-den Ladestrom über `set_dynamic_charger_current` (0 A = Pause), `off` nur lesen.
-
-Regeln aus dem Phasentest (13.12.2026, ab 0.3.3):
-
-- **Startschub:** Jede Ladung beginnt mit vollem Strom, bis das Auto 30 s
-  lädt (höchstens `control.start_boost_s`, Standard 180 s), dann regelt der
-  Regler herunter. Neue Sitzungen starten 3-phasig.
-- **Phasen:** Wechsel über die Stromkreis-Grenzen (`dynamicCurrent` des
-  Stromkreises, Box auf Phasenmodus „automatisch“). 3 → 1 geht während des
-  Ladens (~5 min). Zurück auf 3 Phasen erst in einer neuen Sitzung
-  (Abstecken); beim Abstecken werden die alten Grenzen wiederhergestellt.
-- **Nach einer Pause** (auch nach dem Wechsel auf 1 Phase) wartet die Box
-  auf Start. Der Regler sendet nach 30 s abwechselnd Fortsetzen und Start,
-  aber nur, wenn in der Sitzung schon geladen wurde (höchstens 4 mal, alle
-  2 min). Die Freischaltung per Karte bleibt beim Nutzer.
+LoxBerry-Plugin für die Easee-Wallbox. Easee-Lox regelt die Wallbox selbst:
+Loxone wählt nur den Lademodus und zeigt Werte an, Überschuss-, Hausspeicher-,
+Phasen- und Ziellogik laufen im Plugin. Das Plugin verbindet sich mit der
+Easee-Cloud (SignalR), tauscht alle Werte über MQTT mit Loxone aus und liest
+für die Zielladung den Wecker-Baustein direkt vom Miniserver.
 
 Grundlage ist [EaseeMQTT v0.1.12](https://github.com/Holzmusik/LoxBerry-Plugin-EaseeMQTT)
 (MIT). Herkunft der Teile: siehe `THIRD-PARTY-NOTICES.md`.
 
-## Installation
+## Installation und Updates
 
-1. Plugin-ZIP `easeelox-<version>.zip` aus dem GitHub-Release (oder dem
-   Build-Artefakt) herunterladen.
+1. Plugin-ZIP `easeelox-<version>.zip` aus dem neuesten
+   [Release](https://github.com/Hofmanju/easee-lox/releases/latest) laden.
 2. LoxBerry → Plugin-Verwaltung → ZIP installieren.
 
-Das Programm liegt fertig kompiliert im ZIP (arm64, armhf, amd64). Die
-Installation braucht weder Go noch Internetzugriff. Weil das Repo privat ist,
-gibt es keine automatischen Updates: neue Versionen ebenfalls als ZIP
-installieren. Einstellungen bleiben dabei erhalten.
+Das Programm liegt fertig kompiliert im ZIP (arm64, armhf, amd64); die
+Installation braucht kein Go. Neue Versionen kommen über die automatischen
+Updates von LoxBerry: In der Plugin-Verwaltung bei Easee-Lox die
+automatischen Updates für Releases einschalten (oder nur benachrichtigen
+lassen). Einstellungen bleiben bei Updates erhalten.
 
-**Wichtig:** EaseeMQTT und easee_home dürfen auf Dauer nicht parallel mit der
-Easee-Cloud verbunden sein (Rate-Limit pro IP). Für den Testbetrieb in
-Schritt 2 bis 4 geht es parallel, umgestellt wird in Schritt 7.
+**Wichtig:** Andere Easee-Plugins (EaseeMQTT, easee_home) sollten nicht
+gleichzeitig mit der Easee-Cloud verbunden sein (Rate-Limit pro IP).
 
-## Weboberfläche
+## Ersteinrichtung
 
-| Seite | Inhalt |
-|---|---|
-| Übersicht | Verbindungsstatus, Lademodus umschalten, Live-Werte, Vorgaben wie aus Loxone |
-| Konto | Easee-Login (ein erfolgreicher Test speichert sofort), Wallbox, MQTT-Broker |
-| Quellen | MQTT-Topics für Netzleistung, BYD-SoC, BYD-Leistung, Auto-SoC mit JSON-Feld, Faktor, Vorzeichen. „Suchen“ liest alle Topics des Brokers 5 s mit. Daneben der zuletzt empfangene Wert |
-| Regelung | Ströme, Reserve, Startwerte, Zeiten und Schwellen des Reglers |
-| Loxone-Import | Fertige Zeilen für Virtuelle Eingänge und Ausgangsbefehle |
-| Protokoll | Entscheidungen/Ereignisse, Dienst-Log, Easee-Rohwerte |
-
-Ungespeicherte Änderungen werden am Feld, oben auf der Seite und im Menü
-markiert.
+1. **Konto:** Easee-Zugang eintragen und „Testen“ (speichert sofort), Wallbox
+   wählen. MQTT: lokalen LoxBerry-Broker verwenden.
+2. **Quellen:** Netzleistung (Bezug positiv, sonst „Vorzeichen umkehren“),
+   optional Hausspeicher-SoC/-Leistung und Fahrzeug-SoC. Jede Quelle kann ein
+   beliebiges MQTT-Topic sein oder von Loxone kommen (`easeelox/in/...`).
+   Ohne Fahrzeug-SoC lädt die Zielladung sicherheitshalber mit Mindeststrom.
+3. **Regelung:** Akku des Fahrzeugs (kWh, Standard 77), Phasen. Die Regelung
+   startet im **Trockenlauf** (rechnet und protokolliert, sendet nichts an die
+   Wallbox); nach einer Kontrolle im Protokoll auf „live“ stellen. Die
+   Phasenautomatik ebenfalls erst im Trockenlauf beobachten; sie setzt die
+   Box auf Phasenmodus „automatisch“ voraus.
+4. **Loxone:** Die Seite „Loxone-Import“ liefert die virtuellen Eingänge und
+   Ausgangsbefehle. Im MQTT Gateway nur Topics abonnieren, für die es in der
+   Loxone-Config einen passenden virtuellen Eingang gibt (die Firewall des
+   Miniservers sperrt den LoxBerry sonst nach wiederholten 404).
+   Das Gateway sendet nur Änderungen; nach dem Abonnieren eines neuen Topics
+   den Wert im Datenverkehr einmal „neu senden“.
+5. **Zielladung (optional):** Wecker-Baustein in Loxone anlegen (Standardname
+   „Fahrzeug fertig um“), Einträge nach dem Muster „Pendeln 30“ oder
+   „Fahrt Max“. Auf der Seite Regelung „Ziel und Uhrzeit aus dem
+   Loxone-Wecker lesen“ einschalten; Miniserver und Zugang kommen aus den
+   LoxBerry-Einstellungen oder werden eingetragen.
 
 ## Lademodi
 
 | Nr. | Modus | Verhalten des Reglers |
 |---|---|---|
-| 1 | PV-Überschuss | Start nach `start_delay_s` mit genug Überschuss für 6 A, Pause nach `stop_delay_s` ohne, Neustart-Sperre `restart_lock_s` |
+| 1 | PV-Überschuss | Start mit genug Überschuss für 6 A, Pause ohne, Neustart-Sperre |
 | 2 | Min. Ladeleistung | immer Mindeststrom, Überschuss kommt dazu |
 | 3 | Max. Ladeleistung | volle Leistung, 3-phasig (außer Phasen fest 1) |
-| 4 | Manuell | fester Strom aus `set/manual_current` oder `set/manual_kw` |
+| 4 | Manuell | fester Strom aus `set/manual_current` oder `set/manual_kw` (Loxone meldet 99) |
+| 5 | Zielladung | PV-Überschuss bis zum errechneten Start, dann volle Leistung bis zum Ziel-SoC zur Uhrzeit (aus dem Loxone-Wecker oder `set/target_soc`/`set/target_time`) |
 
 ## Überschuss
 
@@ -90,7 +80,7 @@ Von Loxone an das Plugin (retained empfohlen, die Loxone-Import-Seite nutzt `ret
 
 | Topic | Wert |
 |---|---|
-| `set/mode` | 1–4 |
+| `set/mode` | 1–5 (99 = Manuell) |
 | `set/min_current` | Mindeststrom in A |
 | `set/manual_current` | Strom für Manuell in A |
 | `set/manual_kw` | Leistung für Manuell in kW (z. B. vom Loxone-Wallbox-Baustein, Ausgang „Limit“); wird mit der Phasenzahl in A umgerechnet |
@@ -137,14 +127,6 @@ cd daemon && go test ./...
 ./build.sh        # Tests + Programme für alle Architekturen + dist/easeelox-<version>.zip
 ```
 
-Ein Tag `v<version>` baut über GitHub Actions ein Release mit dem ZIP.
-
-## Umsetzungsplan
-
-1. ✓ Konzept freigeben, Repo anlegen
-2. ✓ Grundgerüst, Quellen-Seite, Live-Werte (dieser Stand)
-3. ✓ Phasenumschaltung von Hand testen (Stromkreis-Grenzen)
-4. ✓ Regler im Trockenlauf: rechnet und protokolliert, sendet nichts
-5. Regler scharf schalten (PV-Überschuss, Min. Ladeleistung)
-6. Auto-SoC einbinden
-7. Loxone umbauen, easee_home und EaseeMQTT deinstallieren
+Ein Tag `v<version>` (muss zu `VERSION` in `plugin.cfg` passen) baut über
+GitHub Actions ein Release mit dem ZIP und `release.cfg` für die
+automatischen Updates.
