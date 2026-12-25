@@ -60,7 +60,7 @@ echo "easeelox Version: $("$BINDIR/easeelox" version)"
 
 # Von preupgrade.sh gesicherte Dateien zurueckholen.
 BACKUP_DIR="/tmp/easeelox-preupgrade-backup"
-for f in config.json secret.key state.json; do
+for f in config.json secret.key state.json alarm.json loxone_token.json; do
   [ -f "$BACKUP_DIR/$f" ] && cp -a "$BACKUP_DIR/$f" "$CFGDIR/$f"
 done
 # Entscheidungsprotokoll liegt dauerhaft im Datenordner (14 Tage). Gesichertes

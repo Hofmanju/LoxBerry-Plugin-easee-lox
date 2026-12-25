@@ -11,7 +11,7 @@ CFGDIR="$LBHOMEDIR/config/plugins/$PFOLDER"
 BACKUP_DIR="/tmp/easeelox-preupgrade-backup"
 
 mkdir -p "$BACKUP_DIR"
-for f in config.json secret.key state.json; do
+for f in config.json secret.key state.json alarm.json loxone_token.json; do
   [ -f "$CFGDIR/$f" ] && cp -a "$CFGDIR/$f" "$BACKUP_DIR/$f"
 done
 DATAFILE="$LBHOMEDIR/data/plugins/$PFOLDER/decisions.log"

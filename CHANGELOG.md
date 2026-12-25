@@ -2,6 +2,7 @@
 
 Neueste zuerst.
 
+- **0.3.32** (2026-12-25): Update behält Weckereinträge und Miniserver-Token (kein neuer Login nach jedem Update), Doku
 - **0.3.31** (2026-12-25): Automatische LoxBerry-Updates über GitHub-Releases (release.cfg), README für Ersteinrichtung
 - **0.3.30** (2026-12-25): Ziel im Weckernamen auch ohne %-Zeichen (Loxone-App entfernt % beim Bearbeiten)
 - **0.3.29** (2026-12-25): Zielladung aus dem Loxone-Wecker (Ziel im Namen des Eintrags), Ziel Max
