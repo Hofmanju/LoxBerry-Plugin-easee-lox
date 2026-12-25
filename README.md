@@ -49,6 +49,15 @@ gleichzeitig mit der Easee-Cloud verbunden sein (Rate-Limit pro IP).
    Loxone-Wecker lesen“ einschalten; Miniserver und Zugang kommen aus den
    LoxBerry-Einstellungen oder werden eingetragen.
 
+## Dokumentation
+
+- [Regelung](docs/regelung.md): Lademodi, Überschuss, Hausspeicher, Phasen, Zielladung und Wecker
+- [Loxone einrichten](docs/loxone.md): virtuelle Ein- und Ausgänge, Wallbox-Baustein, Wecker, KNX-Taster
+- [MQTT-Topics](docs/mqtt.md): vollständige Liste aller Topics
+- [Einstellungen](docs/einstellungen.md): alle Werte der `config.json` mit Standardwerten
+- [Fehlersuche](docs/fehlersuche.md): typische Probleme und Erfahrungen mit der Easee-Box
+- [Änderungen](CHANGELOG.md)
+
 ## Lademodi
 
 | Nr. | Modus | Verhalten des Reglers |
@@ -75,6 +84,8 @@ verfügbar = −Netzleistung + Ladeleistung Wallbox + Batterieanteil − Reserve
 - Netzwert älter als 60 s: kein Überschuss (`surplus_w` wird nicht gesendet).
 
 ## MQTT-Topics (Präfix `easeelox/`)
+
+Die wichtigsten Topics; vollständige Liste in [docs/mqtt.md](docs/mqtt.md).
 
 Von Loxone an das Plugin (retained empfohlen, die Loxone-Import-Seite nutzt `retain`):
 

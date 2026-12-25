@@ -1,0 +1,47 @@
+# Änderungen
+
+Neueste zuerst.
+
+- **0.3.31** (2026-12-25): Automatische LoxBerry-Updates über GitHub-Releases (release.cfg), README für Ersteinrichtung
+- **0.3.30** (2026-12-25): Ziel im Weckernamen auch ohne %-Zeichen (Loxone-App entfernt % beim Bearbeiten)
+- **0.3.29** (2026-12-25): Zielladung aus dem Loxone-Wecker (Ziel im Namen des Eintrags), Ziel Max
+- **0.3.28** (2026-12-24): state/target_label (Ziel 80% 07:30, 14 Zeichen) für Loxone/KNX; enthält 0.3.26
+- **0.3.28** (2026-12-24): 0.3.27 zurückgenommen: Nachladen vor der Zielzeit bleibt erhalten (Nutzerwunsch)
+- **0.3.27** (2026-12-24): Zielladung startet nach erreichtem Ziel nicht erneut (bis zur nächsten Zielzeit, 3 % Toleranz) (nie veröffentlicht, mit 0.3.28 zurückgenommen)
+- **0.3.26** (2026-12-23): Start/Fortsetzen auch vor der ersten Ladung, wenn die Box freigeschaltet ist (Grund 52)
+- **0.3.25** (2026-12-23): Modus 5 Zielladung (Ziel-SoC bis Uhrzeit, PV bis zum errechneten Start)
+- **0.3.24** (2026-12-23): Entscheidungsprotokoll dauerhaft im Datenordner (14 Tage)
+- **0.3.23** (2026-12-17): Weboberfläche aufgeräumt (Vorgaben/Phasentest raus, Hausspeicher/Fahrzeug, Spielraum-Karte)
+- **0.3.22** (2026-12-17): set/allow nur mit Auto, Stopp beim Anstecken aufheben
+- **0.3.21** (2026-12-17): set/allow (Loxone Laden erlaubt) pausiert in jedem Modus
+- **0.3.20** (2026-12-16): Phasenautomatik im Modus PV (Trockenlauf/live), 1→3 auch in der Sitzung
+- **0.3.19** (2026-12-16): Loxone-Empfehlung gilt bis zur nächsten Änderung (Loxone sendet nur bei Änderung)
+- **0.3.18** (2026-12-16): Quelle Empfehlung Loxone-Energiemanager + Spielraum (in/recommend_kw, tolerance_w)
+- **0.3.17** (2026-12-16): Akku-Zuschuss mit eigener Schwelle (battery_boost_soc/_w)
+- **0.3.16** (2026-12-16): state/target_kw für Loxone-Wallbox-Baustein, Reserve darf negativ sein
+- **0.3.15** (2026-12-15): SignalR-Status: Abo nicht im Zustands-Loop blockieren, Zustand alle 30 s prüfen
+- **0.3.14** (2026-12-14): Wechsel auf PV ohne Überschuss pausiert sofort
+- **0.3.13** (2026-12-14): Manuell wieder ganze A: Easee rundet 7.5 auf 8 (live geprüft)
+- **0.3.12** (2026-12-14): Manuell auf 0,1 A genau an Easee (PV/Min weiter ganze A)
+- **0.3.11** (2026-12-14): Manuell 0 kW = Pause (vorher verworfen)
+- **0.3.10** (2026-12-13): bridge/status als 1/0 statt online/offline (Loxone-Eingang)
+- **0.3.9** (2026-12-13): set/manual_kw: Leistung Manuell aus dem Loxone-Wallbox-Baustein
+- **0.3.8** (2026-12-13): bridge/status jede Minute bestätigen (Loxone-Warnung bei Ausfall)
+- **0.3.7** (2026-12-13): Alle Statuswerte jede Minute erneut senden (Loxone nach Config-Laden)
+- **0.3.6** (2026-12-13): Ladestrom sofort absenken bei sinkendem Überschuss, state/op_mode und state/power_kw für Loxone
+- **0.3.5** (2026-12-13): Neustart während 1-phasiger Ladung: Phasen aus Box und Stromkreis übernehmen
+- **0.3.4** (2026-12-13): Nach Pause erst Fortsetzen, dann Start (nach 30 s), Klartext für Easee-Strombegrenzung
+- **0.3.3** (2026-12-13): Regler nach Phasentest: Startschub mit vollem Strom, Phasenwechsel live über Stromkreis (1→3 nur neue Sitzung), Startbefehl nach Pause
+- **0.3.2** (2026-12-13): Phasentest: Stromkreis-Grenzen je Phase (1/3-phasig) und Ladestrom von Hand, Anzeige der Box-Werte
+- **0.3.1** (2026-12-13): Personenbezogene Box-Werte ausblenden, Box-Maximalstrom beachten, Batterieleistung 30 min gültig, Seitenwechsel per #-Link
+- **0.3.0** (2026-12-13): Regler mit Trockenlauf (Modi 1-4, Start/Pause, Phasenautomatik), Übersicht und Protokoll
+- **0.2.9** (2026-12-12): Quellen: leeres Topic = Wert kommt von Loxone (in/grid_w, in/battery_soc, in/battery_w)
+- **0.2.8** (2026-12-12): Topic-Feld neben Suchen-Knopf wieder sichtbar (jQuery Mobile), SoC ohne Vorzeichen-Schalter und 30 min gültig
+- **0.2.7** (2026-12-12): Vorgaben: Stromwerte als Auswahlliste (wirkt sofort), Skala am SoC-Regler
+- **0.2.6** (2026-12-12): Modus 99 vom Loxone-Wallbox-Baustein (Manuell) als Modus 4 annehmen
+- **0.2.5** (2026-12-12): Oberfläche: Erklärung zu jedem Parameter, klarere Beschriftung der Phasenumschaltung
+- **0.2.4** (2026-12-12): Topic-Suche: JSON-Zahlenfelder einzeln anklickbar, setzt Topic und JSON-Feld
+- **0.2.3** (2026-12-12): Quellen: Topic-Suche versteht Gateway-Schreibweise mit _ statt /
+- **0.2.2** (2026-12-12): Autor wie im SMASHM-Plugin, eigenes Wallbox-Icon
+- **0.2.1** (2026-12-12): plugin.cfg: E-Mail eintragen (LoxBerry verlangt sie)
+- **0.2.0** (2026-12-12): Grundgerüst: Verbindung zu Easee-Cloud und MQTT, Quellen, Live-Werte, Oberfläche

@@ -1019,7 +1019,7 @@ const STATE_TOPICS = [
   ['target_soc', 'Zielladung: Ziel-SoC %'], ['target_time', 'Zielladung: Uhrzeit (Text)'], ['target_label', 'Zielladung als Text, immer 14 Zeichen (Ziel 80% 07:30), für KNX/Statusbaustein'], ['target_start', 'Zielladung: Start volle Leistung (Text, - = keiner)'], ['target_when', 'Zielladung: Zeitpunkt als Text (07:30, morgen 08:30, Mo 07:30)'], ['alarm_status', 'Verbindung zum Loxone-Wecker (Text)'],
   ['target_charge', 'Regler will laden 0/1'], ['target_current_a', 'Regler-Ziel Ladestrom A'], ['target_phases', 'Regler-Ziel Phasen'],
 ];
-const BRIDGE_TOPICS = [['status', 'online/offline'], ['signalr', 'connected/disconnected'], ['heartbeat', 'Unix-Zeit alle 60 s (Watchdog)']];
+const BRIDGE_TOPICS = [['status', '1 online / 0 offline (Last Will)'], ['signalr', 'connected/disconnected'], ['heartbeat', 'Unix-Zeit alle 60 s (Watchdog)']];
 const SET_TOPICS = [
   ['set/mode', 'Lademodus', 'analog', '1–5, 99 = Manuell'], ['set/target_soc', 'Zielladung: Ziel-SoC', 'analog', '10–100 %'], ['set/target_time', 'Zielladung: Uhrzeit', 'analog', 'Stunden (7,5) oder 07:30'], ['set/min_current', 'Mindeststrom', 'analog', '6–32 A'],
   ['set/manual_current', 'Strom Manuell', 'analog', '0, 6–32 A'], ['set/manual_kw', 'Leistung Manuell (Wallbox-Baustein „Limit“)', 'analog', '0 = Pause, kW'],
