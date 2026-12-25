@@ -40,5 +40,6 @@ https://github.com/nordicopen/pyeasee (Copyright (c) 2020 Niklas Fondberg, MIT).
 | github.com/philippseith/signalr | MIT |
 | github.com/cenkalti/backoff/v4 | MIT |
 | github.com/go-kit/log | MIT |
+| github.com/gorilla/websocket | BSD-2-Clause |
 
 Vollständige Liste: `cd daemon && go list -m all`.

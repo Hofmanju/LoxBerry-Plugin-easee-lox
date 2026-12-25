@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"easeelox/internal/config"
+	"easeelox/internal/loxone"
 )
 
 // Settings sind die Werte, die Loxone (oder die Uebersichtsseite) zur
@@ -121,4 +122,42 @@ func mustJSON(v any, pretty bool) []byte {
 		b, _ = json.Marshal(v)
 	}
 	return b
+}
+
+// Letzte bekannte Eintraege des Loxone-Weckers (alarm.json neben
+// state.json). Sie gelten nach einem Neustart, bis der Miniserver wieder
+// verbunden ist. nil = noch nie gelesen.
+func alarmPath(statePath string) string {
+	return filepath.Join(filepath.Dir(statePath), "alarm.json")
+}
+
+func loadAlarm(statePath string) []loxone.AlarmEntry {
+	if statePath == "" {
+		return nil
+	}
+	data, err := os.ReadFile(alarmPath(statePath))
+	if err != nil {
+		return nil
+	}
+	var a []loxone.AlarmEntry
+	if json.Unmarshal(data, &a) != nil {
+		return nil
+	}
+	if a == nil {
+		a = []loxone.AlarmEntry{}
+	}
+	return a
+}
+
+func saveAlarm(statePath string, a []loxone.AlarmEntry) error {
+	if statePath == "" {
+		return nil
+	}
+	data, _ := json.Marshal(a)
+	p := alarmPath(statePath)
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
 }

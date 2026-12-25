@@ -29,6 +29,7 @@ import (
 	"easeelox/internal/core"
 	"easeelox/internal/easee"
 	"easeelox/internal/loxberrylog"
+	"easeelox/internal/loxone"
 )
 
 // version wird beim Bauen per -ldflags gesetzt.
@@ -122,6 +123,21 @@ func main() {
 	}
 	if cfg.Easee.Username != "" && cfg.Easee.Password != "" && cfg.Easee.ChargerID != "" {
 		go runEasee(ctx, cfg, eng, logLevel)
+	}
+
+	if lx := cfg.Loxone; lx.AlarmEnabled {
+		if lx.Host == "" {
+			eng.SetAlarmStatus(false, "kein Miniserver eingestellt")
+		} else {
+			go loxone.Run(ctx, loxone.Options{
+				Host: lx.Host, Port: lx.Port, User: lx.Username, Password: lx.Password,
+				AlarmName: lx.AlarmName,
+				TokenFile: filepath.Join(dir, "loxone_token.json"),
+				Status:    eng.SetAlarmStatus,
+				Entries:   eng.SetAlarmEntries,
+				Logf:      log.Printf,
+			})
+		}
 	}
 
 	eng.Run(ctx.Done())

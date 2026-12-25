@@ -383,9 +383,27 @@ print <<'HTML';
     <div class="card">
       <div class="card-title">Zielladung (Modus 5)</div>
       <div class="hint" style="margin-bottom:12px">Das Fahrzeug lädt mit PV-Überschuss und ab dem errechneten Zeitpunkt mit voller Leistung, damit es zur Uhrzeit den Ziel-SoC hat. Ziel und Uhrzeit wirken sofort (Loxone kann sie über set/target_soc und set/target_time vorgeben), die übrigen Werte nach „Speichern“. <span id="target-start-info"></span></div>
+      <div class="checkfield"><div class="toggle" id="alarm_enabled" data-path="loxone.alarm_enabled" onclick="toggleCfg('alarm_enabled')"></div><label onclick="toggleCfg('alarm_enabled')">Ziel und Uhrzeit aus dem Loxone-Wecker lesen</label></div>
+      <div id="alarm-fields">
+        <div class="hint" style="margin-bottom:12px">Jeder aktive Eintrag des Wecker-Bausteins ist ein Ladeziel: Uhrzeit und Wochentage aus dem Eintrag, das Ziel aus seinem Namen („Pendeln 30%“, „Fahrt Max“; ohne Angabe gilt der Ziel-SoC unten). Haben mehrere Einträge denselben Tag, gilt das höchste Ziel. Das Plugin liest den Wecker direkt vom Miniserver; der Benutzer braucht nur das Recht, den Wecker zu sehen. Status: <b id="alarm-status">–</b></div>
+        <div class="row">
+          <div class="field"><label>Name des Wecker-Bausteins</label><input type="text" data-path="loxone.alarm_name" data-role="none"></div>
+          <div class="field"><label>Nächstes Ziel</label><input type="text" id="alarm-next" readonly data-role="none"></div>
+        </div>
+        <div class="checkfield"><div class="toggle" id="lx_use_loxberry" data-path="loxone.use_loxberry" onclick="toggleCfg('lx_use_loxberry')"></div><label onclick="toggleCfg('lx_use_loxberry')">Miniserver und Zugang aus den LoxBerry-Einstellungen übernehmen</label></div>
+        <div class="row" id="lx-ms-row">
+          <div class="field"><label>Miniserver (LoxBerry)</label><select id="lx_ms_no" data-path="loxone.ms_no" data-type="int" data-role="none"></select></div>
+        </div>
+        <div class="row" id="lx-own-row">
+          <div class="field"><label>Miniserver-Adresse</label><input type="text" data-path="loxone.host" data-role="none" placeholder="192.168.16.110"></div>
+          <div class="field"><label>Port (HTTP)</label><input type="number" data-path="loxone.port" data-role="none" min="1" max="65535"></div>
+          <div class="field"><label>Benutzer</label><input type="text" data-path="loxone.username" data-role="none"></div>
+          <div class="field"><label>Passwort</label><input type="password" id="loxone_password" data-path="loxone.password" data-role="none"></div>
+        </div>
+      </div>
       <div class="row">
         <div class="field"><label>Ziel-SoC Fahrzeug (%)</label><input type="number" id="set-target_soc" min="10" max="100" step="5" data-role="none" onchange="sendSet('target_soc')"></div>
-        <div class="field"><label>Fertig um (Uhrzeit)</label><input type="time" id="set-target_time" step="900" data-role="none" onchange="sendSet('target_time')"></div>
+        <div class="field" id="target-time-field"><label>Fertig um (Uhrzeit)</label><input type="time" id="set-target_time" step="900" data-role="none" onchange="sendSet('target_time')"></div>
       </div>
       <div class="row">
         <div class="field"><label>Akku Fahrzeug nutzbar (kWh)</label><input type="number" data-path="charging.car_capacity_kwh" data-role="none" min="10" max="200" step="1"></div>
@@ -509,7 +527,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.28';
+const UI_BUILD = '0.3.29';
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;
@@ -629,6 +647,9 @@ function fields() { return Array.from(document.querySelectorAll('[data-path]'));
 
 function fillConfig(c) {
   CONFIG = c;
+  { const sel = byId('lx_ms_no'); sel.innerHTML = '';
+    (c.miniservers || []).forEach(m => { const o = document.createElement('option'); o.value = m.no; o.textContent = m.no + ': ' + m.name + ' (' + m.host + ')'; sel.appendChild(o); });
+    if (!sel.options.length) { const o = document.createElement('option'); o.value = 1; o.textContent = 'kein Miniserver in LoxBerry eingetragen'; sel.appendChild(o); } }
   ORIGINAL = {};
   fields().forEach(el => {
     const p = el.dataset.path;
@@ -637,6 +658,7 @@ function fillConfig(c) {
   });
   byId('easee_password').placeholder = c.easee && c.easee.password_set ? 'gespeichert – leer lassen = unverändert' : '';
   byId('mqtt_password').placeholder = c.mqtt && c.mqtt.password_set ? 'gespeichert – leer lassen = unverändert' : '';
+  byId('loxone_password').placeholder = c.loxone && c.loxone.password_set ? 'gespeichert – leer lassen = unverändert' : '';
   byId('local-broker-info').textContent = c.local_broker_info ? 'LoxBerry-Broker: ' + c.local_broker_info : 'Kein Broker im MQTT Gateway eingetragen';
   applyBrokerVisibility();
   applySourceVisibility();
@@ -683,7 +705,16 @@ function toggleCfg(id) {
   applyBrokerVisibility();
   updateDirty();
 }
+function applyAlarmVisibility() {
+  const on = byId('alarm_enabled').dataset.checked === 'true';
+  const lb = byId('lx_use_loxberry').dataset.checked === 'true';
+  byId('alarm-fields').style.display = on ? '' : 'none';
+  byId('lx-ms-row').style.display = lb ? '' : 'none';
+  byId('lx-own-row').style.display = lb ? 'none' : '';
+  byId('target-time-field').style.display = on ? 'none' : '';
+}
 function applyBrokerVisibility() {
+  applyAlarmVisibility();
   const local = byId('use_local_broker').dataset.checked === 'true';
   byId('local-broker-bar').style.display = local ? '' : 'none';
   byId('external-broker-fields').style.display = local ? 'none' : '';
@@ -911,6 +942,8 @@ function applyLive(r) {
   const s = l.settings || {};
   ['battery_boost_soc', 'battery_boost_w', 'tolerance_w', 'target_soc'].forEach(k => { const el = byId('set-' + k); if (document.activeElement !== el && s[k] !== undefined) el.value = s[k]; });
   { const el = byId('set-target_time'); if (document.activeElement !== el && s.target_min !== undefined) el.value = String(Math.floor(s.target_min / 60)).padStart(2, '0') + ':' + String(s.target_min % 60).padStart(2, '0'); }
+  byId('alarm-status').textContent = st.alarm_status || '–';
+  byId('alarm-next').value = st.target_label === 'Ziel: kein' ? 'kein aktiver Eintrag' : (st.target_soc === '100' ? 'Max' : (st.target_soc || '?') + ' %') + ' bis ' + (st.target_when || '');
   byId('target-start-info').textContent = st.target_start && st.target_start !== '-' ? 'Volle Leistung ab ' + st.target_start + ' Uhr.' : '';
   byId('set-battery_priority').dataset.checked = s.battery_priority ? 'true' : 'false';
   const th = byId('set-battery_soc_threshold');
@@ -983,7 +1016,7 @@ const STATE_TOPICS = [
   ['op_mode', 'Easee-Betriebszustand 1–6'], ['power_kw', 'Ladeleistung kW'], ['allow', 'Laden erlaubt (von Loxone) 0/1'],
   ['phase_auto', 'Phasenautomatik off / dry / live'], ['phase_switches_today', 'Phasenwechsel heute'],
   ['control', 'Regler: aus / trockenlauf / aktiv'], ['control_reason', 'Begründung der letzten Entscheidung (Text)'],
-  ['target_soc', 'Zielladung: Ziel-SoC %'], ['target_time', 'Zielladung: Uhrzeit (Text)'], ['target_label', 'Zielladung als Text, immer 14 Zeichen (Ziel 80% 07:30), für KNX/Statusbaustein'], ['target_start', 'Zielladung: Start volle Leistung (Text, - = keiner)'],
+  ['target_soc', 'Zielladung: Ziel-SoC %'], ['target_time', 'Zielladung: Uhrzeit (Text)'], ['target_label', 'Zielladung als Text, immer 14 Zeichen (Ziel 80% 07:30), für KNX/Statusbaustein'], ['target_start', 'Zielladung: Start volle Leistung (Text, - = keiner)'], ['target_when', 'Zielladung: Zeitpunkt als Text (07:30, morgen 08:30, Mo 07:30)'], ['alarm_status', 'Verbindung zum Loxone-Wecker (Text)'],
   ['target_charge', 'Regler will laden 0/1'], ['target_current_a', 'Regler-Ziel Ladestrom A'], ['target_phases', 'Regler-Ziel Phasen'],
 ];
 const BRIDGE_TOPICS = [['status', 'online/offline'], ['signalr', 'connected/disconnected'], ['heartbeat', 'Unix-Zeit alle 60 s (Watchdog)']];

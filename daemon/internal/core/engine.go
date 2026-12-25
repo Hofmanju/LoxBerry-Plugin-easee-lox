@@ -21,6 +21,7 @@ import (
 
 	"easeelox/internal/config"
 	"easeelox/internal/easee"
+	"easeelox/internal/loxone"
 )
 
 // Paths: wo der Dienst seine Laufzeitdateien ablegt.
@@ -143,6 +144,13 @@ type Engine struct {
 	kicks        int
 	waitingSince time.Time // Box wartet auf Start seit
 
+	// Loxone-Wecker (Zielladung): Verbindungszustand und naechstes Ziel.
+	alarmConnected bool
+	alarmStatus    string
+	alarmPlan      alarmPlan
+	alarmPlanOK    bool
+	alarmEntries   []loxone.AlarmEntry
+
 	client          mqtt.Client
 	mqttState       string
 	published       map[string]string
@@ -164,6 +172,8 @@ func New(cfg *config.Config, paths Paths) *Engine {
 		reg:          newRegulator(cfg.Control, cfg.Charging),
 		shadow:       newRegulator(cfg.Control, cfg.Charging),
 		mqttState:    "nicht verbunden",
+		alarmStatus:  "aus",
+		alarmEntries: loadAlarm(paths.State),
 		published:    map[string]string{},
 		done:         make(chan struct{}),
 	}
@@ -497,6 +507,112 @@ func targetLabel(soc, min int) string {
 		return "Ziel Max " + clockText(min)
 	}
 	return fmt.Sprintf("Ziel%3d%% %s", soc, clockText(min))
+}
+
+// whenText: "07:30" (heute), "morgen 07:30" oder "Mo 07:30".
+func whenText(now, at time.Time) string {
+	y, m, d := now.Date()
+	ay, am, ad := at.Date()
+	switch {
+	case y == ay && m == am && d == ad:
+		return at.Format("15:04")
+	case time.Date(y, m, d+1, 0, 0, 0, 0, now.Location()).Equal(time.Date(ay, am, ad, 0, 0, 0, 0, now.Location())):
+		return "morgen " + at.Format("15:04")
+	}
+	return weekdayDE[at.Weekday()] + " " + at.Format("15:04")
+}
+
+// alarmActiveLocked: Ziel und Uhrzeit kommen aus dem Loxone-Wecker (Wecker
+// eingeschaltet und mindestens einmal gelesen).
+func (e *Engine) alarmActiveLocked() bool {
+	return e.cfg.Loxone.AlarmEnabled && e.alarmEntries != nil
+}
+
+// SetAlarmEntries: neue Eintraege des Loxone-Weckers.
+func (e *Engine) SetAlarmEntries(entries []loxone.AlarmEntry) {
+	if entries == nil {
+		entries = []loxone.AlarmEntry{}
+	}
+	e.mu.Lock()
+	changed := !sameEntries(e.alarmEntries, entries)
+	e.alarmEntries = entries
+	if changed {
+		_ = saveAlarm(e.paths.State, entries)
+	}
+	e.mu.Unlock()
+	if changed {
+		e.decision("Loxone-Wecker: " + entriesText(entries))
+	}
+}
+
+// SetAlarmStatus: Verbindung zum Miniserver (fuer Oberflaeche und Protokoll).
+func (e *Engine) SetAlarmStatus(connected bool, text string) {
+	e.mu.Lock()
+	changed := e.alarmConnected != connected
+	e.alarmConnected, e.alarmStatus = connected, text
+	e.mu.Unlock()
+	if changed {
+		e.decision("Loxone-Wecker: " + text)
+	}
+}
+
+func sameEntries(a, b []loxone.AlarmEntry) bool {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
+		return false
+	}
+	return entriesText(a) == entriesText(b)
+}
+
+// entriesText: "Pendeln 30% 07:30 Mo-Fr (aktiv); ..." sortiert.
+func entriesText(entries []loxone.AlarmEntry) string {
+	if len(entries) == 0 {
+		return "keine Einträge"
+	}
+	parts := make([]string, 0, len(entries))
+	for _, en := range entries {
+		state := "aus"
+		if en.Active {
+			state = "aktiv"
+		}
+		parts = append(parts, fmt.Sprintf("%s %s %s (%s)", strings.TrimSpace(en.Name), clockText(en.TimeS/60), modesText(en.Modes), state))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, "; ")
+}
+
+// modesText: Wochentage als Text (Mo-Fr, Sa-So, Mo,Mi).
+func modesText(modes []int) string {
+	var days [7]bool
+	for _, m := range modes {
+		if m >= 3 && m <= 9 {
+			days[m-3] = true
+		}
+	}
+	names := [7]string{"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"}
+	var parts []string
+	for i := 0; i < 7; {
+		if !days[i] {
+			i++
+			continue
+		}
+		j := i
+		for j+1 < 7 && days[j+1] {
+			j++
+		}
+		switch {
+		case j == i:
+			parts = append(parts, names[i])
+		case j == i+1:
+			parts = append(parts, names[i], names[j])
+		default:
+			parts = append(parts, names[i]+"-"+names[j])
+		}
+		i = j + 1
+	}
+	if len(parts) == 0 {
+		return "ohne Tage"
+	}
+	return strings.Join(parts, ",")
 }
 
 func clockText(min int) string { return fmt.Sprintf("%02d:%02d", min/60, min%60) }
@@ -912,6 +1028,16 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		CarSoC:       e.carSoC.v,
 		CarSoCValid:  !e.carSoC.t.IsZero() && e.carSoC.err == "",
 	}
+	if e.alarmActiveLocked() {
+		e.alarmPlan, e.alarmPlanOK = nextAlarm(now, e.alarmEntries, e.cfg.Charging.DefaultTargetSoC)
+		if e.alarmPlanOK {
+			in.TargetSoC = e.alarmPlan.SoC
+			in.TargetAt = e.alarmPlan.At
+			in.TargetMin = e.alarmPlan.At.Hour()*60 + e.alarmPlan.At.Minute()
+		} else {
+			in.TargetNone = true
+		}
+	}
 	old := e.target
 	t, events := e.reg.step(in)
 	e.target = t
@@ -1214,6 +1340,16 @@ func (e *Engine) stateValues() map[string]string {
 	defer e.mu.Unlock()
 	code, text := e.statusLocked()
 	s := e.settings
+	tSoC, tMin, tLabel, tWhen := s.TargetSoC, s.TargetMin, targetLabel(s.TargetSoC, s.TargetMin), clockText(s.TargetMin)
+	if e.alarmActiveLocked() {
+		if e.alarmPlanOK {
+			tSoC, tMin = e.alarmPlan.SoC, e.alarmPlan.At.Hour()*60+e.alarmPlan.At.Minute()
+			tLabel = targetLabel(tSoC, tMin)
+			tWhen = whenText(time.Now(), e.alarmPlan.At)
+		} else {
+			tSoC, tLabel, tWhen = 0, "Ziel: kein", "-"
+		}
+	}
 	v := map[string]string{
 		"mode":             itoa(s.Mode),
 		"mode_name":        config.ModeNames[s.Mode],
@@ -1241,10 +1377,12 @@ func (e *Engine) stateValues() map[string]string {
 		"phase_switches_today":    itoa(e.reg.SwitchesToday(time.Now())),
 		"phase_auto":              e.cfg.Control.PhaseAuto,
 		"allow":                   btoa(!s.Stopped),
-		"target_soc":              itoa(s.TargetSoC),
-		"target_time":             clockText(s.TargetMin),
+		"target_soc":              itoa(tSoC),
+		"target_time":             clockText(tMin),
 		// Fester Text fuer Loxone/KNX (DPT 16 = 14 Zeichen): "Ziel 80% 07:30"
-		"target_label": targetLabel(s.TargetSoC, s.TargetMin),
+		"target_label": tLabel,
+		"target_when":  tWhen,
+		"alarm_status": e.alarmStatus,
 		// Errechneter Start mit voller Leistung (Zielladung), sonst leer.
 		"target_start": func() string {
 			if s.Mode == config.ModeTarget && !e.reg.TargetStart.IsZero() {

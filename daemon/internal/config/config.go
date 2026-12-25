@@ -131,8 +131,24 @@ type ControlConfig struct {
 	StartBoostS int `json:"start_boost_s"`
 }
 
+// LoxoneConfig: direkte Verbindung zum Miniserver, um den Wecker fuer die
+// Zielladung zu lesen (Uhrzeit, Wochentage, Ziel im Namen).
+type LoxoneConfig struct {
+	AlarmEnabled bool   `json:"alarm_enabled"`
+	AlarmName    string `json:"alarm_name"`
+	// UseLoxBerry: Adresse und Zugang des Miniservers aus den
+	// LoxBerry-Einstellungen (api.cgi traegt sie beim Speichern ein).
+	UseLoxBerry bool   `json:"use_loxberry"`
+	MSNo        int    `json:"ms_no"`
+	Host        string `json:"host"`
+	Port        int    `json:"port"`
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+}
+
 type Config struct {
 	Easee    EaseeConfig    `json:"easee"`
+	Loxone   LoxoneConfig   `json:"loxone"`
 	MQTT     MQTTConfig     `json:"mqtt"`
 	Sources  SourcesConfig  `json:"sources"`
 	Charging ChargingConfig `json:"charging"`
@@ -142,7 +158,8 @@ type Config struct {
 // Defaults liefert eine vollstaendig mit Startwerten belegte Konfiguration.
 func Defaults() Config {
 	return Config{
-		MQTT: MQTTConfig{UseLocalBroker: true, Port: 1883, TopicPrefix: "easeelox/", ClientID: "easeelox"},
+		Loxone: LoxoneConfig{AlarmName: "Fahrzeug fertig um", UseLoxBerry: false, MSNo: 1, Port: 80},
+		MQTT:   MQTTConfig{UseLocalBroker: true, Port: 1883, TopicPrefix: "easeelox/", ClientID: "easeelox"},
 		Sources: SourcesConfig{
 			SurplusMode: "grid",
 			GridPower:   Source{Factor: 1}, BatterySoC: Source{Factor: 1},
@@ -203,6 +220,9 @@ func Load(path string) (*Config, error) {
 	if plain, ok := Decrypt(path, c.MQTT.Password); ok {
 		c.MQTT.Password = plain
 	}
+	if plain, ok := Decrypt(path, c.Loxone.Password); ok {
+		c.Loxone.Password = plain
+	}
 	c.normalize()
 	return &c, nil
 }
@@ -217,6 +237,15 @@ func (c *Config) normalize() {
 	}
 	if !strings.HasSuffix(c.MQTT.TopicPrefix, "/") {
 		c.MQTT.TopicPrefix += "/"
+	}
+	if c.Loxone.Port <= 0 {
+		c.Loxone.Port = 80
+	}
+	if c.Loxone.MSNo <= 0 {
+		c.Loxone.MSNo = 1
+	}
+	if strings.TrimSpace(c.Loxone.AlarmName) == "" {
+		c.Loxone.AlarmName = d.Loxone.AlarmName
 	}
 	if c.MQTT.ClientID == "" {
 		c.MQTT.ClientID = d.MQTT.ClientID

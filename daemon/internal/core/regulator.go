@@ -44,8 +44,12 @@ type regInput struct {
 	CanSwitch bool
 
 	// Zielladung (Modus 5)
-	TargetSoC   int     // %
-	TargetMin   int     // Uhrzeit in Minuten nach Mitternacht
+	TargetSoC int // %
+	TargetMin int // Uhrzeit in Minuten nach Mitternacht
+	// TargetAt: Zielzeitpunkt aus dem Loxone-Wecker (sonst naechstes
+	// Auftreten von TargetMin). TargetNone: Wecker ohne aktiven Eintrag.
+	TargetAt    time.Time
+	TargetNone  bool
 	CarSoC      float64 // %
 	CarSoCValid bool
 }
@@ -416,14 +420,31 @@ func (r *regulator) planStart(soc float64, target int, deadline time.Time) time.
 // wie im Modus PV-Ueberschuss, danach mit voller Leistung (auch aus dem
 // Netz), bis das Ziel oder die Zielzeit erreicht ist.
 func (r *regulator) decideTarget(in regInput, fixed, modeChanged bool, ev []string) (Target, []string) {
-	clock := fmt.Sprintf("%02d:%02d", in.TargetMin/60, in.TargetMin%60)
+	if in.TargetNone {
+		r.targetFull = false
+		r.TargetStart = time.Time{}
+		pin := in
+		pin.Mode = config.ModePV
+		t, ev := r.decideMode(pin, fixed, modeChanged, ev)
+		t.Reason = "Zielladung: kein aktiver Weckeintrag, PV: " + t.Reason
+		return t, ev
+	}
+	deadline := nextDeadline(in.Now, in.TargetMin)
+	if !in.TargetAt.IsZero() {
+		deadline = in.TargetAt
+	}
+	clock := deadline.Format("15:04")
+	if deadline.Sub(in.Now) > 24*time.Hour {
+		clock = weekdayDE[deadline.Weekday()] + " " + clock
+	}
 	goal := fmt.Sprintf("%d %% bis %s", in.TargetSoC, clock)
 	if r.targetFull && !in.Now.Before(r.targetDeadline) {
 		r.targetFull = false
+		done := r.targetDeadline.Format("15:04")
 		if in.CarSoCValid {
-			ev = append(ev, fmt.Sprintf("Zielladung: Zielzeit %s erreicht, Fahrzeug bei %.0f %% (Ziel %d %%)", clock, in.CarSoC, in.TargetSoC))
+			ev = append(ev, fmt.Sprintf("Zielladung: Zielzeit %s erreicht, Fahrzeug bei %.0f %% (Ziel %d %%)", done, in.CarSoC, in.TargetSoC))
 		} else {
-			ev = append(ev, "Zielladung: Zielzeit "+clock+" erreicht")
+			ev = append(ev, "Zielladung: Zielzeit "+done+" erreicht")
 		}
 	}
 	if !in.CarSoCValid {
@@ -448,7 +469,6 @@ func (r *regulator) decideTarget(in regInput, fixed, modeChanged bool, ev []stri
 		t.Reason = fmt.Sprintf("Ziel %d %% erreicht, PV: %s", in.TargetSoC, t.Reason)
 		return t, ev
 	}
-	deadline := nextDeadline(in.Now, in.TargetMin)
 	start := r.planStart(in.CarSoC, in.TargetSoC, deadline)
 	if !r.targetFull {
 		r.TargetStart = start
@@ -473,6 +493,8 @@ func (r *regulator) decideTarget(in regInput, fixed, modeChanged bool, ev []stri
 	t.Reason = fmt.Sprintf("Zielladung %s, Netz ab %s: %s", goal, start.Format("15:04"), t.Reason)
 	return t, ev
 }
+
+var weekdayDE = [...]string{"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"}
 
 // fmtA: Ampere mit hoechstens einer Nachkommastelle, deutsch (7 / 7,5).
 func fmtA(a float64) string {

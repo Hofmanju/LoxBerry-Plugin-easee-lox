@@ -149,6 +149,25 @@ sub mqtt_broker_conn {
     };
 }
 
+# -- Miniserver aus den LoxBerry-Einstellungen ------------------------------
+sub loxberry_miniservers {
+    my %ms = eval { LoxBerry::System::get_miniservers() };
+    return \%ms;
+}
+
+sub ms_numbers { my ($mss) = @_; return sort { $a <=> $b } grep { /^\d+$/ } keys %$mss; }
+
+# Bei "aus LoxBerry uebernehmen" Adresse und Zugang frisch eintragen.
+sub apply_loxberry_ms {
+    my ($c) = @_;
+    return unless $c->{loxone}{use_loxberry};
+    my $ms = loxberry_miniservers()->{ $c->{loxone}{ms_no} || 1 } or return;
+    $c->{loxone}{host} = $ms->{IPAddress} // '';
+    $c->{loxone}{port} = ($ms->{Port} || 80) + 0;
+    $c->{loxone}{username} = $ms->{Admin_RAW} // $ms->{Admin} // '';
+    $c->{loxone}{password} = encrypt_secret($ms->{Pass_RAW} // $ms->{Pass} // '');
+}
+
 # -- Verschluesselung ueber das Go-Programm (AES-256-GCM, secret.key) -------
 sub crypto_call {
     my ($subcmd, $stdin_text) = @_;
@@ -239,7 +258,15 @@ sub save_config {
     } else {
         $c->{mqtt}{password} = $existing->{mqtt}{password} // '';
     }
-    delete $c->{$_} for qw(local_broker_info);
+    if ($c->{loxone}{use_loxberry}) {
+        apply_loxberry_ms($c);
+    } elsif (length($body->{loxone}{password} // '')) {
+        $c->{loxone}{password} = encrypt_secret($body->{loxone}{password});
+    } else {
+        $c->{loxone}{password} = $existing->{loxone}{password} // '';
+    }
+    delete $c->{loxone}{password_set};
+    delete $c->{$_} for qw(local_broker_info miniservers);
     delete $c->{easee}{password_set};
     delete $c->{mqtt}{password_set};
     write_config($c);
@@ -341,8 +368,12 @@ if ($action eq 'config') {
     $c->{local_broker_info} = $b ? "$b->{host}:$b->{port}" : '';
     $c->{easee}{password_set} = length($c->{easee}{password} // '') ? JSON::PP::true : JSON::PP::false;
     $c->{mqtt}{password_set}  = length($c->{mqtt}{password} // '') ? JSON::PP::true : JSON::PP::false;
+    $c->{loxone}{password_set} = length($c->{loxone}{password} // '') ? JSON::PP::true : JSON::PP::false;
     $c->{easee}{password} = '';
     $c->{mqtt}{password}  = '';
+    $c->{loxone}{password} = '';
+    my $mss = loxberry_miniservers();
+    $c->{miniservers} = [ map { +{ no => $_ + 0, name => $mss->{$_}{Name} // '', host => $mss->{$_}{IPAddress} // '' } } ms_numbers($mss) ];
     out($c);
 }
 elsif ($action eq 'easee_test') {
