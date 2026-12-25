@@ -1,0 +1,98 @@
+{
+  "easee": {
+    "username": "",
+    "password": "",
+    "charger_id": "",
+    "charger_name": ""
+  },
+  "loxone": {
+    "alarm_enabled": false,
+    "alarm_name": "Fahrzeug fertig um",
+    "use_loxberry": true,
+    "ms_no": 1,
+    "host": "",
+    "port": 80,
+    "username": "",
+    "password": ""
+  },
+  "mqtt": {
+    "use_local_broker": true,
+    "host": "",
+    "port": 1883,
+    "username": "",
+    "password": "",
+    "topic_prefix": "easeelox/",
+    "client_id": "easeelox",
+    "publish_raw": false
+  },
+  "sources": {
+    "surplus_mode": "grid",
+    "grid_power": {
+      "topic": "",
+      "json_key": "",
+      "invert": false,
+      "factor": 1
+    },
+    "battery_soc": {
+      "topic": "",
+      "json_key": "",
+      "invert": false,
+      "factor": 1
+    },
+    "battery_power": {
+      "topic": "",
+      "json_key": "",
+      "invert": false,
+      "factor": 1
+    },
+    "car_soc_mode": "loxone",
+    "car_soc": {
+      "topic": "",
+      "json_key": "",
+      "invert": false,
+      "factor": 1
+    },
+    "stale_after_s": 60
+  },
+  "charging": {
+    "voltage": 230,
+    "min_current": 6,
+    "max_current_1p": 16,
+    "max_current_3p": 16,
+    "reserve_w": 200,
+    "default_mode": 1,
+    "default_min_current": 6,
+    "default_manual_current": 10,
+    "battery_priority": true,
+    "battery_soc_threshold": 90,
+    "battery_hysteresis": 3,
+    "battery_boost_w": 700,
+    "tolerance_w": 200,
+    "battery_boost_soc": 90,
+    "phases": 0,
+    "default_target_soc": 80,
+    "default_target_min": 420,
+    "car_capacity_kwh": 77,
+    "charge_efficiency": 0.9,
+    "target_buffer_min": 30
+  },
+  "control": {
+    "mode": "dry",
+    "loop_s": 10,
+    "average_s": 60,
+    "send_interval_s": 30,
+    "start_delay_s": 180,
+    "stop_delay_s": 300,
+    "restart_lock_s": 300,
+    "to_3phase_w": 4400,
+    "to_3phase_delay_s": 600,
+    "to_1phase_w": 4000,
+    "to_1phase_delay_s": 300,
+    "phase_switch_lock_s": 900,
+    "phase_switch_max_day": 6,
+    "phase_switch_pause_s": 60,
+    "phase_switch_method": "circuit",
+    "phase_auto": "dry",
+    "start_boost_s": 180
+  }
+}

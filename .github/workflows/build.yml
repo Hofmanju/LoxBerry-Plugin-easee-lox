@@ -1,0 +1,47 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+      - name: Vet
+        run: cd daemon && go vet ./...
+      - name: Plugin-ZIP bauen (inkl. Tests)
+        run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easeelox-plugin
+          path: dist/*.zip
+      - name: release.cfg fuer LoxBerry-Auto-Update
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION="$(sed -n 's/^VERSION=//p' plugin.cfg | head -1)"
+          TAG="${GITHUB_REF_NAME}"
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "Tag $TAG passt nicht zu plugin.cfg VERSION=$VERSION" >&2; exit 1
+          fi
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          printf '[AUTOUPDATE]\nVERSION=%s\nARCHIVEURL=%s/easeelox-%s.zip\nINFOURL=https://github.com/%s/releases/tag/%s\n' \
+            "$VERSION" "$BASE" "$VERSION" "$GITHUB_REPOSITORY" "$TAG" > dist/release.cfg
+          cat dist/release.cfg
+      - name: Release anlegen
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.zip
+            dist/release.cfg

@@ -1,0 +1,21 @@
+[Unit]
+Description=Easee-Lox (LoxBerry Plugin)
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=EASEELOX_CONFIG=REPLACELBPCONFIGDIR/config.json
+Environment=EASEELOX_STATE=REPLACELBPCONFIGDIR/state.json
+Environment=EASEELOX_LIVE=REPLACELBPLOGDIR/live.json
+Environment=EASEELOX_DECISIONS=REPLACELBPDATADIR/decisions.log
+ExecStart=REPLACELBPBINDIR/easeelox
+Restart=on-failure
+RestartSec=30
+StandardOutput=append:REPLACELBPLOGDIR/easeelox.log
+StandardError=append:REPLACELBPLOGDIR/easeelox.log
+User=loxberry
+Group=loxberry
+
+[Install]
+WantedBy=multi-user.target
