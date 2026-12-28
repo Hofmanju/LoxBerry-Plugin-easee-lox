@@ -2,6 +2,7 @@
 
 Neueste zuerst.
 
+- **0.3.34** (2026-12-28, Vorabversion): „Diese Ladung“ (`state/session_kwh`) springt nicht mehr auf 0, wenn Easee zwischendurch 0 meldet; ebenso bleibt der PV-Anteil erhalten. Beide zählen vom Anstecken bis zum nächsten Anstecken. Easee sendet Energiewerte nur selten (im Test 12 min lang keinen), deshalb rechnet das Plugin aus der Ladeleistung mit. Die Oberfläche zeigt die richtige Version
 - **0.3.33** (2026-12-28, Vorabversion): Robustere Überschussregelung
   - `state/target_kw` nie unter der 3-phasigen Mindestleistung (4,2 kW), auch in Pause: verhindert die gegenseitige Sperre mit dem Loxone-Wallbox-Baustein. Echter Reglerwert neu in `state/release_kw`
   - Messlücken: letzter Überschuss gilt 5 min weiter, Loxone-Empfehlung ohne Netzquelle 30 min. Kurze Einbrüche verzögern den Start, statt die Wartezeit neu zu beginnen

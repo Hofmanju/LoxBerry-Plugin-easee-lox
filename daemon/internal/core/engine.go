@@ -123,7 +123,11 @@ type Engine struct {
 
 	// PV-Anteil der aktuellen Ladung (Naeherung aus Netz-/Batterieleistung)
 	sessPVWh, sessTotalWh float64
-	lastTick              time.Time
+	// Energie seit dem Anstecken, aus der Ladeleistung gerechnet. Ersatz,
+	// solange die Box keinen oder einen zu kleinen Sitzungswert meldet.
+	sessOwnWh   float64
+	sessionOver bool // Auto war weg: beim naechsten Anstecken neu zaehlen
+	lastTick    time.Time
 
 	// Regler
 	reg *regulator
@@ -793,16 +797,21 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 					event = "Fahrzeug abgesteckt"
 				}
 			}
-			if !carConnected(e.opMode) {
-				e.sessPVWh, e.sessTotalWh = 0, 0
+			// Neue Ladung beginnt mit dem Anstecken. "Offline" (0) zaehlt
+			// nicht als abgesteckt.
+			if e.opMode == 1 {
+				e.sessionOver = true
+			} else if e.sessionOver && carConnected(e.opMode) {
+				e.sessionOver = false
+				e.sessionKWh, e.sessOwnWh, e.sessPVWh, e.sessTotalWh = 0, 0, 0, 0
 			}
 		case obsTotalPowerKW:
 			e.powerW = f * 1000
 		case obsSessionKWh:
-			if f+0.05 < e.sessionKWh { // neue Ladung
-				e.sessPVWh, e.sessTotalWh = 0, 0
-			}
-			e.sessionKWh = f
+			// Easee schickt zwischendurch 0 (evcc ignoriert das ebenso) und
+			// zaehlt nach einer Pause evtl. neu. Zurueckgesetzt wird nur
+			// beim Anstecken, siehe obsOpMode.
+			e.sessionKWh = math.Max(e.sessionKWh, f)
 		case obsLifetimeKWh:
 			e.totalKWh = f
 		case obsDynamicCurrent:
@@ -983,6 +992,9 @@ func (e *Engine) tick(now time.Time) {
 		e.avg.reset()
 	}
 
+	if dtH := now.Sub(e.lastTick).Hours(); !e.lastTick.IsZero() && e.signalr == "connected" && dtH > 0 && dtH < 0.1 {
+		e.sessOwnWh += e.powerW * dtH
+	}
 	// PV-Anteil: was die Wallbox zieht, minus Netzbezug und Batterie-
 	// Entladung, ist PV. Naeherung, solange keine eigenen Messwerte vorliegen.
 	if !e.lastTick.IsZero() && e.powerW > 50 && e.grid.fresh(now, stale) {
@@ -1521,7 +1533,7 @@ func (e *Engine) stateValues() map[string]string {
 		v["op_mode"] = itoa(e.opMode)          // Easee-Betriebszustand 1-6 wie bisher easee_home
 		v["current_a"] = atoa1(e.dynCurrent)
 		v["phases"] = itoa(e.phasesLocked())
-		v["session_kwh"] = ftoa(e.sessionKWh, 2)
+		v["session_kwh"] = ftoa(math.Max(e.sessionKWh, e.sessOwnWh/1000), 2)
 		v["total_kwh"] = ftoa(e.totalKWh, 1)
 	}
 	if share, ok := e.pvShareLocked(); ok {

@@ -595,3 +595,45 @@ func TestDayWithHeatPump(t *testing.T) {
 		t.Fatalf("nie 3-phasig laden: %v W", b.maxPower)
 	}
 }
+
+// Wie im Test vom 28.12. in UvH8: 1,8 kW fuer gut 11 min, danach Pause. Easee
+// meldet die Sitzungsenergie gar nicht oder zwischendurch mit 0.
+func TestSessionEnergySurvivesZero(t *testing.T) {
+	kwh := func(b *simBox) float64 {
+		f, _ := parseNumber(b.e.stateValues()["session_kwh"])
+		return f
+	}
+	b := newSimBox(t)
+	b.obs(obsSessionKWh, 0)
+	b.e.setTestSurplus(b.now, 2000)
+	b.run(20 * time.Minute)
+	b.obs(obsSessionKWh, 0)
+	if b.op != 2 {
+		t.Fatalf("Pause erwartet: %d", b.op)
+	}
+	own := kwh(b)
+	if own < 0.3 || own > 0.5 {
+		t.Fatalf("ohne Wert der Box aus der Leistung rechnen: %v", own)
+	}
+	if _, ok := b.e.stateValues()["session_pv_share"]; !ok {
+		t.Fatal("PV-Anteil muss erhalten bleiben")
+	}
+	b.obs(obsSessionKWh, 0.6)
+	b.obs(obsSessionKWh, 0)
+	if v := kwh(b); v != 0.6 {
+		t.Fatalf("0 von Easee ignorieren: %v", v)
+	}
+	b.obs(obsOpMode, 0) // Box kurz offline
+	b.obs(obsOpMode, 2)
+	if v := kwh(b); v != 0.6 {
+		t.Fatalf("offline ist kein Abstecken: %v", v)
+	}
+	b.obs(obsOpMode, 1)
+	if v := kwh(b); v != 0.6 {
+		t.Fatalf("nach dem Abstecken stehen lassen: %v", v)
+	}
+	b.obs(obsOpMode, 2)
+	if v := kwh(b); v != 0 {
+		t.Fatalf("Anstecken beginnt neue Ladung: %v", v)
+	}
+}
