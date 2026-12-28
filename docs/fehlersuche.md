@@ -16,6 +16,17 @@ zeigt die letzte Begründung auch in Loxone.
 | Wecker-Status „Anmeldung abgelehnt“ | Benutzer/Passwort prüfen; das Plugin wartet 30 min bis zum nächsten Versuch |
 | Wecker-Status „nicht gefunden (sichtbar: …)“ | Name des Bausteins stimmt nicht oder der Benutzer darf ihn nicht sehen |
 
+## Fahrzeug lädt trotz Sonne nicht
+
+| `control_reason` / `state/warning` | Ursache / Abhilfe |
+|---|---|
+| „Loxone: Laden nicht erlaubt (Stopp)“ | Der Wallbox-Baustein gibt nicht frei: Stopp-Knopf, Einschaltleistung im Energiemanager oder Mindestleistung im Baustein zu hoch |
+| „kein gültiger Überschuss: …“ | Die genannte Quelle liefert keine Werte (Seite Quellen, MQTT Gateway) |
+| „Wallbox startet nicht“ | Box nimmt den Startbefehl nicht an oder das Fahrzeug lädt nicht (Ladeplan im Fahrzeug, Akku voll) |
+| „Wallbox wartet auf Freischaltung“ | Karte/Freigabe an der Box fehlt |
+
+Ohne Sonne lässt sich der Start mit dem Testüberschuss prüfen (Seite Regelung).
+
 ## Easee-Wallbox
 
 - Die Box nimmt nur ganze Ampere an (7,5 A wird 8 A).
@@ -42,4 +53,6 @@ zeigt die letzte Begründung auch in Loxone.
 - Logs im Log-Ordner liegen im RAM und sind nach einem Neustart weg; das
   Entscheidungsprotokoll liegt deshalb im Datenordner.
 - Updates: Plugin-Verwaltung → automatische Updates. Die Adresse steht in
-  `plugin.cfg` (`RELEASECFG`), jedes GitHub-Release liefert `release.cfg` mit.
+  `plugin.cfg` (`RELEASECFG`) und zeigt auf das neueste normale
+  GitHub-Release. Vorabversionen werden nicht automatisch geholt, sie lassen
+  sich als ZIP von Hand installieren.

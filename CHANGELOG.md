@@ -2,6 +2,14 @@
 
 Neueste zuerst.
 
+- **0.3.33** (2026-12-28, Vorabversion): Robustere Überschussregelung
+  - `state/target_kw` nie unter der 3-phasigen Mindestleistung (4,2 kW), auch in Pause: verhindert die gegenseitige Sperre mit dem Loxone-Wallbox-Baustein. Echter Reglerwert neu in `state/release_kw`
+  - Messlücken: letzter Überschuss gilt 5 min weiter, Loxone-Empfehlung ohne Netzquelle 30 min. Kurze Einbrüche verzögern den Start, statt die Wartezeit neu zu beginnen
+  - `control_reason` nennt den Grund für „kein gültiger Überschuss“; neu `state/warning`, wenn ein angestecktes Fahrzeug 10 min ohne guten Grund nicht lädt
+  - Startbefehle laufen nach dem vierten Versuch alle 15 min weiter; Ladestrom und Stromkreis werden mit der Rückmeldung der Box verglichen und bei Abweichung erneut gesendet; wachsender Abstand nach Sendefehlern
+  - Phasenwechsel durch den Lademodus zählen nicht mehr für Tagesgrenze und Sperre. Ist die Tagesgrenze erreicht und reicht es nicht für 3 Phasen: Pause, Neustart 1-phasig. Manuell lädt 3-phasig (mit `set/phases` = 1 1-phasig)
+  - Testüberschuss (Seite Regelung, `cmd/test_surplus`): 15 min mit einem festen Überschuss regeln
+  - Der Build legt nur noch Vorabversionen an; automatische Updates erst nach Freigabe als „latest“ auf GitHub
 - **0.3.32** (2026-12-25): Update behält Weckereinträge und Miniserver-Token (kein neuer Login nach jedem Update), Doku
 - **0.3.31** (2026-12-25): Automatische LoxBerry-Updates über GitHub-Releases (release.cfg), README für Ersteinrichtung
 - **0.3.30** (2026-12-25): Ziel im Weckernamen auch ohne %-Zeichen (Loxone-App entfernt % beim Bearbeiten)

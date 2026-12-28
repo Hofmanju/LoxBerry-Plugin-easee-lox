@@ -106,6 +106,20 @@ type Engine struct {
 	surplusNow, surplusAvg, batteryShare               float64
 	surplusValid                                       bool
 	surplusReason                                      string
+	// surplusHeld: Messwert fehlt, der letzte Ueberschuss (goodW/goodAt)
+	// gilt noch (robust.go).
+	surplusHeld bool
+	goodW       float64
+	goodAt      time.Time
+
+	// Testueberschuss (cmd/test_surplus), nie gespeichert.
+	testW     float64
+	testUntil time.Time
+	testEnded bool // im naechsten Takt pausieren, wenn der echte nicht reicht
+
+	// Warnung "laedt nicht" (state/warning), "" = keine
+	warning   string
+	warnSince time.Time
 
 	// PV-Anteil der aktuellen Ladung (Naeherung aus Netz-/Batterieleistung)
 	sessPVWh, sessTotalWh float64
@@ -127,7 +141,16 @@ type Engine struct {
 	// Box-Werte fuer Phasentest und Anzeige
 	phaseMode     int
 	circuitDyn    [3]float64 // Observation 111-113
+	circuitSeen   [3]bool    // 111-113 schon empfangen
 	circuitBefore *[3]int    // Stromkreis-Grenzen vor dem ersten Phasentest
+	dynKnown      bool       // Observation 48 schon empfangen
+	signalrSince  time.Time  // letzter Wechsel der SignalR-Verbindung
+
+	// Nicht uebernommene Befehle wiederholen, Sendefehler mit Abstand.
+	circuitAt                    time.Time // Stromkreis zuletzt gesendet
+	currentResend, circuitResend resender
+	currentFail, circuitFail     backoff
+
 	reasonNoCurr  int
 	outputCurrent float64
 
@@ -254,6 +277,7 @@ func (e *Engine) subscribe(c mqtt.Client) {
 	sub(e.topic("set/target_soc"), e.setHandler("target_soc"))
 	sub(e.topic("set/target_time"), e.setHandler("target_time"))
 	sub(e.topic("cmd/phasetest"), e.phaseTestHandler)
+	sub(e.topic("cmd/test_surplus"), e.testSurplusHandler)
 
 	s := e.cfg.Sources
 	if s.SurplusMode == "loxone" {
@@ -723,6 +747,9 @@ func (e *Engine) HandleSignalRState(connected bool) {
 	e.mu.Lock()
 	changed := e.signalr != st
 	e.signalr = st
+	if changed {
+		e.signalrSince = time.Now()
+	}
 	if connected {
 		e.easeeState = "verbunden"
 	}
@@ -779,7 +806,7 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 		case obsLifetimeKWh:
 			e.totalKWh = f
 		case obsDynamicCurrent:
-			e.dynCurrent = f
+			e.dynCurrent, e.dynKnown = f, true
 		case obsMaxCurrent:
 			e.maxCurrent = f
 		case obsOutputPhase:
@@ -787,11 +814,11 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 		case obsPhaseMode:
 			e.phaseMode = int(f)
 		case obsDynCircuitP1:
-			e.circuitDyn[0] = f
+			e.circuitDyn[0], e.circuitSeen[0] = f, true
 		case obsDynCircuitP2:
-			e.circuitDyn[1] = f
+			e.circuitDyn[1], e.circuitSeen[1] = f, true
 		case obsDynCircuitP3:
-			e.circuitDyn[2] = f
+			e.circuitDyn[2], e.circuitSeen[2] = f, true
 		case obsReasonNoCurrent:
 			e.reasonNoCurr = int(f)
 		case obsOutputCurrent:
@@ -880,7 +907,7 @@ func (e *Engine) tick(now time.Time) {
 	}
 	in.BoostW = e.boostW
 
-	e.surplusReason = ""
+	e.surplusReason, e.surplusHeld = "", false
 	e.spielraumW = 0
 	switch {
 	case e.cfg.Sources.SurplusMode == "recommend":
@@ -901,12 +928,21 @@ func (e *Engine) tick(now time.Time) {
 			e.surplusValid, e.surplusReason = false, "noch keine Empfehlung von Loxone (in/recommend_kw)"
 			break
 		}
-		if !gridOK && !e.loxRec.fresh(now, stale) {
+		avail := e.loxRec.v*1000 + spiel
+		e.batteryShare = 0
+		if !gridOK && e.holdSurplusLocked(now, e.grid, stale, avail) {
+			e.surplusReason = "Netzleistung ohne aktuellen Wert"
+			e.boostW = 0
+			break
+		}
+		recAge := stale
+		if e.grid.t.IsZero() && recAge < recommendHold {
+			recAge = recommendHold // gar keine Netzquelle
+		}
+		if !gridOK && !e.loxRec.fresh(now, recAge) {
 			e.surplusValid, e.surplusReason = false, "Empfehlung veraltet und keine aktuelle Netzleistung"
 			break
 		}
-		avail := e.loxRec.v*1000 + spiel
-		e.batteryShare = 0
 		if gridOK {
 			// Sicherung: Netzbezug plus Akku-Entladung duerfen den
 			// Spielraum nicht uebersteigen, sonst sofort absenken.
@@ -923,17 +959,23 @@ func (e *Engine) tick(now time.Time) {
 		if e.loxSurplus.fresh(now, stale) {
 			e.surplusNow, e.batteryShare, e.surplusValid = e.loxSurplus.v, 0, true
 		} else {
-			e.surplusValid, e.surplusReason = false, "kein aktueller Wert auf in/surplus_w"
+			e.surplusReason = "kein aktueller Wert auf in/surplus_w"
+			e.surplusValid = e.holdSurplusLocked(now, e.loxSurplus, stale, math.Inf(1))
 		}
 	case !e.cfg.Sources.GridPower.Enabled():
 		e.surplusValid, e.surplusReason = false, "kein Topic für Netzleistung eingestellt"
 	case !e.grid.fresh(now, stale):
-		e.surplusValid, e.surplusReason = false, "Netzleistung ohne aktuellen Wert"
+		e.surplusReason = "Netzleistung ohne aktuellen Wert"
+		e.surplusValid = e.holdSurplusLocked(now, e.grid, stale, math.Inf(1))
 	default:
 		in.GridW = e.grid.v
 		e.surplusNow, e.batteryShare = Surplus(in, e.batteryFirst)
 		e.surplusValid = true
 	}
+	if e.surplusValid && !e.surplusHeld {
+		e.goodW, e.goodAt = e.surplusNow, now
+	}
+	testEvent := e.applyTestLocked(now)
 	if e.surplusValid {
 		e.avg.add(e.surplusNow)
 		e.surplusAvg, _ = e.avg.mean()
@@ -958,7 +1000,13 @@ func (e *Engine) tick(now time.Time) {
 	e.lastTick = now
 	first := e.batteryFirst
 	events, act := e.regulateLocked(now)
+	e.testEnded = false
+	warnEvent := e.warnLocked(now)
 	e.mu.Unlock()
+
+	if testEvent != "" {
+		e.decision(testEvent)
+	}
 
 	if firstChanged {
 		if first {
@@ -974,7 +1022,10 @@ func (e *Engine) tick(now time.Time) {
 	for _, ev := range events {
 		e.decision(prefix + ev)
 	}
-	e.execute(act)
+	if warnEvent != "" {
+		e.decision(warnEvent)
+	}
+	e.execute(now, act)
 	e.publishAll()
 	e.writeLive(now)
 }
@@ -984,7 +1035,15 @@ func (e *Engine) tick(now time.Time) {
 func (e *Engine) SetControl(c EaseeControl) {
 	e.mu.Lock()
 	e.control = c
+	e.currentFail, e.circuitFail = backoff{}, backoff{}
 	e.mu.Unlock()
+}
+
+// canSwitchLocked: Phasenwechsel ueber die Stromkreis-Grenzen; live nur, wenn
+// die Box auf "automatisch" steht (Phasentest 13.12. bestanden).
+func (e *Engine) canSwitchLocked() bool {
+	return e.cfg.Control.Mode == "dry" ||
+		(e.cfg.Control.Mode == "live" && e.cfg.Control.PhaseSwitchMethod == "circuit" && e.phaseMode == 2)
 }
 
 // regulateLocked rechnet den Regler und entscheidet, was an die Wallbox
@@ -1003,10 +1062,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	}
 	connected := e.opModeKnown && carConnected(e.opMode)
 	boxCharging := e.opModeKnown && e.opMode == 3
-	// Phasenwechsel ueber die Stromkreis-Grenzen; live nur, wenn die Box
-	// auf "automatisch" steht (Phasentest 13.12. bestanden).
-	canSwitch := mode == "dry" ||
-		(live && e.cfg.Control.PhaseSwitchMethod == "circuit" && e.phaseMode == 2)
+	canSwitch := e.canSwitchLocked()
 	in := regInput{
 		Now:          now,
 		Mode:         e.settings.Mode,
@@ -1016,6 +1072,11 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		Stopped:      e.settings.Stopped,
 		CarConnected: connected,
 		SurplusValid: e.surplusValid,
+		SurplusHeld:  e.surplusHeld,
+		SurplusWhy:   e.surplusReason,
+		TestSurplus:  e.testW > 0,
+		TestEnded:    e.testEnded,
+		ManualPhases: e.settings.Phases,
 		Surplus:      e.surplusAvg,
 		SurplusNow:   e.surplusNow,
 		BoostW:       e.boostW,
@@ -1070,11 +1131,15 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		if c := e.circuitDyn; e.circuitPhases == 0 && c[0] > 0 && c[1] == 0 && c[2] == 0 {
 			e.circuitPhases = 1
 		}
-		if e.circuitPhases == 1 {
+		lost := live && canSwitch && e.circuitPhases == 3 && e.circuitShowsLocked() == 1 && e.circuitLostLocked(now)
+		if lost {
+			e.circuitResend.mark(now)
+		}
+		if (e.circuitPhases == 1 || lost) && !e.circuitFail.blocked(now) {
 			// Fuer die naechste Sitzung wieder 3 Phasen freigeben.
 			c := e.circuitValuesLocked(3)
 			events = append(events, fmt.Sprintf("%s: Stromkreis %d/%d/%d A (Fahrzeug abgesteckt, wieder 3 Phasen frei)", verb, c[0], c[1], c[2]))
-			e.circuitPhases = 3
+			e.circuitPhases, e.circuitAt = 3, now
 			if live {
 				act.circuit = &c
 			}
@@ -1092,6 +1157,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	}
 
 	// Phasen ueber den Stromkreis
+	stuck3 := false // Umschalten auf 1 Phase steht noch aus
 	if canSwitch && t.Charge {
 		cur := e.circuitPhases
 		if cur == 0 {
@@ -1102,24 +1168,36 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 				e.circuitPhases = 1
 			}
 		}
-		if t.Phases != cur {
+		if t.Phases != cur && e.circuitFail.blocked(now) {
+			stuck3 = t.Phases == 1
+		} else if t.Phases != cur {
 			if t.Phases == 1 && e.circuitBefore == nil && live {
 				before := [3]int{int(e.circuitDyn[0]), int(e.circuitDyn[1]), int(e.circuitDyn[2])}
 				e.circuitBefore = &before
 			}
 			c := e.circuitValuesLocked(t.Phases)
 			events = append(events, fmt.Sprintf("%s: Stromkreis %d/%d/%d A (%d-phasig)", verb, c[0], c[1], c[2], t.Phases))
-			e.circuitPhases = t.Phases
+			e.circuitPhases, e.circuitAt, e.circuitResend = t.Phases, now, resender{}
 			if live {
 				act.circuit = &c
 			}
+		} else if live && e.circuitLostLocked(now) && !e.circuitFail.blocked(now) {
+			c := e.circuitValuesLocked(t.Phases)
+			d := e.circuitDyn
+			events = append(events, fmt.Sprintf("%s: Stromkreis %d/%d/%d A erneut, Box meldet %s/%s/%s A", verb, c[0], c[1], c[2], fmtA(d[0]), fmtA(d[1]), fmtA(d[2])))
+			e.circuitAt = now
+			e.circuitResend.mark(now)
+			act.circuit = &c
 		}
 	}
 
 	// Nach einer Pause (oder einem Phasenwechsel) wartet die Box auf Start.
 	// Nur wenn in dieser Sitzung schon geladen wurde (Freischaltung per
 	// Karte bleibt beim Nutzer). Erst 30 s warten, dann abwechselnd
-	// Fortsetzen und Start, hoechstens 4 mal, alle 2 min.
+	// Fortsetzen und Start: 4 mal alle 2 min, danach alle 15 min weiter.
+	if !t.Charge {
+		e.kicks = 0
+	}
 	if e.opMode == 2 {
 		if e.waitingSince.IsZero() {
 			e.waitingSince = now
@@ -1127,8 +1205,8 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	} else {
 		e.waitingSince = time.Time{}
 	}
-	if t.Charge && e.opMode == 2 && (e.sessionCharged || e.sessionReady) && e.kicks < 4 &&
-		now.Sub(e.waitingSince) >= 30*time.Second && now.Sub(e.lastKick) >= 2*time.Minute {
+	if t.Charge && e.opMode == 2 && (e.sessionCharged || e.sessionReady) &&
+		now.Sub(e.waitingSince) >= 30*time.Second && now.Sub(e.lastKick) >= retryInterval(e.kicks, kicksFast) {
 		e.kicks++
 		e.lastKick = now
 		if e.kicks%2 == 1 {
@@ -1143,6 +1221,14 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	want := 0.0
 	if t.Charge {
 		want = t.Current
+		if stuck3 {
+			// Laeuft noch 3-phasig: nicht den 1-phasigen Strom vorgeben.
+			want = math.Min(want, float64(e.cfg.Charging.MinCurrent))
+		}
+	}
+	// Nach einem Sendefehler warten; nur eine neue Pause darf sofort raus.
+	if e.currentFail.blocked(now) && !(want == 0 && e.sent.Amps != 0) {
+		return events, act
 	}
 	interval := time.Duration(e.cfg.Control.SendIntervalS) * time.Second
 	switch {
@@ -1150,6 +1236,12 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		// erster Wert, Absenken und Pause gehen sofort raus
 	case want == e.sent.Amps:
 		e.sent.Pending = false
+		if live && e.currentLostLocked(now) {
+			events = append(events, fmt.Sprintf("%s: Ladestrom %s A erneut, Box meldet %s A", verb, fmtA(want), fmtA(e.dynCurrent)))
+			e.sent.At = now
+			e.currentResend.mark(now)
+			act.current = &want
+		}
 		return events, act
 	case now.Sub(e.sent.At) < interval && !e.reg.Boosting():
 		e.sent.Pending = true
@@ -1157,6 +1249,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	}
 	prev := e.sent
 	e.sent = sentState{Known: true, Amps: want, Phases: t.Phases, At: now}
+	e.currentResend = resender{}
 	if !prev.Known || math.Abs(want-prev.Amps) >= 2 || (want == 0) != (prev.Amps == 0) {
 		if want == 0 {
 			events = append(events, verb+": Ladestrom 0 A (Pause)")
@@ -1185,7 +1278,7 @@ func (e *Engine) circuitValuesLocked(n int) [3]int {
 
 // execute schickt die Befehle eines Takts: erst Stromkreis, dann
 // Ladestrom, dann Start.
-func (e *Engine) execute(a actions) {
+func (e *Engine) execute(now time.Time, a actions) {
 	if a.current == nil && a.circuit == nil && !a.start && !a.resume {
 		return
 	}
@@ -1195,17 +1288,35 @@ func (e *Engine) execute(a actions) {
 	if ctl == nil {
 		e.mu.Lock()
 		e.sent.Error = "Easee nicht verbunden"
-		e.sent.Known = false
+		if a.current != nil {
+			e.sent.Known = false
+			e.currentFail.fail(now)
+		}
+		if a.circuit != nil {
+			e.circuitPhases = 0
+			e.circuitFail.fail(now)
+		}
 		e.mu.Unlock()
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if c := a.circuit; c != nil {
-		if err := ctl.SetCircuitCurrent(ctx, c[0], c[1], c[2]); err != nil {
-			e.mu.Lock()
-			e.circuitPhases = 0 // naechster Takt versucht es erneut
-			e.mu.Unlock()
+		err := ctl.SetCircuitCurrent(ctx, c[0], c[1], c[2])
+		e.mu.Lock()
+		if err != nil {
+			e.circuitPhases = 0 // spaeter erneut versuchen
+			e.circuitFail.fail(now)
+			if lim := float64(e.cfg.Charging.MinCurrent); c[1] == 0 && a.current != nil && *a.current > lim {
+				// Box bleibt 3-phasig: 1-phasigen Strom nicht freigeben.
+				a.current = &lim
+				e.sent.Amps = lim
+			}
+		} else {
+			e.circuitFail = backoff{}
+		}
+		e.mu.Unlock()
+		if err != nil {
 			e.decision(fmt.Sprintf("Fehler beim Setzen des Stromkreises %d/%d/%d A: %v", c[0], c[1], c[2], err))
 		}
 	}
@@ -1218,11 +1329,16 @@ func (e *Engine) execute(a actions) {
 			amps = math.Round(amps)
 			err = ctl.SetChargerCurrent(ctx, amps)
 		}
+		e.mu.Lock()
 		if err != nil {
-			e.mu.Lock()
 			e.sent.Error = err.Error()
-			e.sent.Known = false // beim naechsten Takt erneut versuchen
-			e.mu.Unlock()
+			e.sent.Known = false // spaeter erneut versuchen
+			e.currentFail.fail(now)
+		} else {
+			e.currentFail = backoff{}
+		}
+		e.mu.Unlock()
+		if err != nil {
 			e.decision(fmt.Sprintf("Fehler beim Senden von %s A: %v", fmtA(amps), err))
 		}
 	}
@@ -1360,9 +1476,12 @@ func (e *Engine) stateValues() map[string]string {
 		"target_charge":    btoa(e.target.Charge),
 		"target_current_a": atoa1(e.target.Current),
 		"target_phases":    itoa(e.target.Phases),
-		// Freigegebene Leistung (kW) fuer den Loxone-Wallbox-Baustein
-		// (Eingang Modus-Wert PV), damit dort das echte Limit steht.
-		"target_kw":               ftoa(targetKW(e.target, e.cfg.Charging.Voltage), 2),
+		// Freigabe (kW) fuer den Loxone-Wallbox-Baustein (Eingang Modus-
+		// Wert PV), nie unter der Mindestleistung (blockKW). release_kw ist
+		// der echte Reglerwert, 0 in einer Pause.
+		"target_kw":               ftoa(blockKW(e.target, e.cfg.Charging), 2),
+		"release_kw":              ftoa(targetKW(e.target, e.cfg.Charging.Voltage), 2),
+		"test_surplus_w":          ftoa(e.testW, 0),
 		"min_current":             itoa(s.MinCurrent),
 		"manual_current":          atoa1(s.ManualCurrent),
 		"battery_priority":        btoa(s.BatteryPriority),
@@ -1390,6 +1509,10 @@ func (e *Engine) stateValues() map[string]string {
 			}
 			return "-"
 		}(),
+	}
+	v["warning"] = noWarning
+	if e.warning != "" {
+		v["warning"] = e.warning
 	}
 	if e.opModeKnown {
 		v["car_connected"] = btoa(carConnected(e.opMode))
@@ -1522,6 +1645,7 @@ func shadowPtr(t Target, mode string) *Target {
 type liveSurplus struct {
 	Valid        bool    `json:"valid"`
 	Reason       string  `json:"reason,omitempty"`
+	Held         bool    `json:"held,omitempty"` // letzter Wert, Messung fehlt
 	NowW         float64 `json:"now_w"`
 	AvgW         float64 `json:"avg_w"`
 	BatteryW     float64 `json:"battery_share_w"`
@@ -1602,7 +1726,7 @@ func (e *Engine) writeLive(now time.Time) {
 			CircuitSaved: e.circuitBefore,
 		},
 		Surplus: liveSurplus{
-			Valid: e.surplusValid, Reason: e.surplusReason,
+			Valid: e.surplusValid, Reason: e.surplusReason, Held: e.surplusHeld,
 			NowW: math.Round(e.surplusNow), AvgW: math.Round(e.surplusAvg),
 			BatteryW: math.Round(e.batteryShare), BatteryFirst: e.batteryFirst,
 		},
@@ -1612,7 +1736,7 @@ func (e *Engine) writeLive(now time.Time) {
 			"battery_power": srcAge(e.sourceTopic(s.BatteryPower, "in/battery_w"), e.batPower, socStale(stale)),
 			"car_soc":       srcAge(carTopic, e.carSoC, socStale(stale)),
 			"surplus":       src(e.topic("in/surplus_w"), e.loxSurplus),
-			"recommend":     src(e.topic("in/recommend_kw"), e.loxRec),
+			"recommend":     srcAge(e.topic("in/recommend_kw"), e.loxRec, max(stale, recommendHold)),
 		},
 	}
 	if !e.lastObsTime.IsZero() {

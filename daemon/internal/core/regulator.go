@@ -33,6 +33,11 @@ type regInput struct {
 	Stopped      bool    // Loxone: Laden nicht erlaubt (set/allow = 0)
 	CarConnected bool
 	SurplusValid bool
+	SurplusHeld  bool    // Messwert fehlt, letzter Ueberschuss gilt noch
+	SurplusWhy   string  // warum der Ueberschuss ungueltig oder gehalten ist
+	TestSurplus  bool    // Testueberschuss statt Messwert
+	TestEnded    bool    // Testueberschuss eben beendet: ohne Ueberschuss sofort pausieren
+	ManualPhases int     // set/phases fuer den Modus Manuell (1 = 1-phasig umgerechnet)
 	Surplus      float64 // gemittelter Ueberschuss in W (inkl. aktueller Ladeleistung)
 	SurplusNow   float64 // aktueller Wert; faellt er unter den Mittelwert, wird sofort abgesenkt
 	BoostW       float64 // Hausspeicher-Zuschuss: so viel darf zur naechsten Ampere-Stufe fehlen
@@ -64,9 +69,10 @@ type regulator struct {
 	charging bool
 	phases   int
 
-	enoughSince, lackSince time.Time // Start/Pause im Modus PV
-	upSince, downSince     time.Time // Phasenwechsel
-	lastStop               time.Time
+	lackSince          time.Time // Pause im Modus PV
+	start              startTimer
+	upSince, downSince time.Time // Phasenwechsel
+	lastStop           time.Time
 	// Startschub: Ladung beginnt mit vollem Strom (boostStart gesetzt),
 	// bis die Box 30 s laedt oder StartBoostS um ist.
 	boostStart, boostOK time.Time
@@ -133,11 +139,45 @@ func clampInt(v, lo, hi int) int {
 	return v
 }
 
+// startTimer zaehlt die Wartezeit vor dem Start. Ein kurzer Einbruch zaehlt
+// herunter, statt von vorn zu beginnen; ohne gueltigen Wert steht der Zaehler
+// und verfaellt nach surplusHold.
+type startTimer struct {
+	have         time.Duration
+	last         time.Time
+	state        int // im letzten Takt: 1 genug, -1 zu wenig, 0 ungueltig
+	invalidSince time.Time
+}
+
+func (s *startTimer) step(now time.Time, valid, enough bool, limit time.Duration) {
+	if !s.last.IsZero() {
+		dt := max(0, min(now.Sub(s.last), time.Minute))
+		s.have = max(0, min(s.have+time.Duration(s.state)*dt, limit))
+	}
+	s.last = now
+	expired := held(!valid, &s.invalidSince, now, surplusHold)
+	switch {
+	case expired:
+		s.state, s.have = 0, 0
+	case !valid:
+		s.state = 0
+	case enough:
+		s.state = 1
+	default:
+		s.state = -1
+	}
+}
+
+// dayLimit: heute sind keine automatischen Phasenwechsel mehr erlaubt.
+func (r *regulator) dayLimit(now time.Time) bool {
+	return r.ctl.PhaseSwitchMaxDay > 0 && r.SwitchesToday(now) >= r.ctl.PhaseSwitchMaxDay
+}
+
 func (r *regulator) switchAllowed(now time.Time) (bool, string) {
 	if day := now.Format("2006-01-02"); day != r.switchDay {
 		r.switchDay, r.switchesToday = day, 0
 	}
-	if r.ctl.PhaseSwitchMaxDay > 0 && r.switchesToday >= r.ctl.PhaseSwitchMaxDay {
+	if r.dayLimit(now) {
 		return false, fmt.Sprintf("heute schon %d Phasenwechsel", r.switchesToday)
 	}
 	if !r.lastSwitch.IsZero() && now.Sub(r.lastSwitch) < secs(r.ctl.PhaseSwitchLockS) {
@@ -146,10 +186,17 @@ func (r *regulator) switchAllowed(now time.Time) (bool, string) {
 	return true, ""
 }
 
+// doSwitch: Wechsel der Phasenautomatik, zaehlt fuer Sperre und Tagesgrenze.
 func (r *regulator) doSwitch(now time.Time, to int) {
-	r.phases = to
+	r.modeSwitch(to)
 	r.lastSwitch = now
 	r.switchesToday++
+}
+
+// modeSwitch: Wechsel, den der Lademodus verlangt. Er zaehlt nicht, sonst
+// fehlen der Automatik nach einigen Moduswechseln die Phasenwechsel.
+func (r *regulator) modeSwitch(to int) {
+	r.phases = to
 	r.upSince, r.downSince = time.Time{}, time.Time{}
 }
 
@@ -168,6 +215,18 @@ const boostHold = 30 * time.Second
 func (r *regulator) step(in regInput) (Target, []string) {
 	was := r.charging
 	t, ev := r.decide(in)
+	if t.Charge {
+		r.start = startTimer{}
+	}
+	usesSurplus := in.Mode != config.ModeMax && in.Mode != config.ModeManual && !r.targetFull
+	if usesSurplus && in.CarConnected && !in.Stopped {
+		if in.SurplusHeld {
+			t.Reason += " (letzter Wert, " + in.SurplusWhy + ")"
+		}
+		if in.TestSurplus {
+			t.Reason = "Testüberschuss: " + t.Reason
+		}
+	}
 	if !t.Charge {
 		r.boostStart, r.boostOK = time.Time{}, time.Time{}
 	} else {
@@ -188,6 +247,8 @@ func (r *regulator) step(in regInput) (Target, []string) {
 	}
 	return t, ev
 }
+
+const noSurplusText = "kein gültiger Überschuss"
 
 // Boosting meldet, ob gerade der Startschub laeuft.
 func (r *regulator) Boosting() bool { return !r.boostStart.IsZero() }
@@ -217,7 +278,7 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 		// Stopp-Knopf oder App-Pause im Loxone-Wallbox-Baustein: in jedem
 		// Modus sofort unterbrechen. Startet danach wie eine neue Ladung.
 		r.charging = false
-		r.enoughSince, r.lackSince = time.Time{}, time.Time{}
+		r.start, r.lackSince = startTimer{}, time.Time{}
 		return Target{Phases: r.phases, Reason: "Loxone: Laden nicht erlaubt (Stopp)"}, ev
 	}
 
@@ -237,7 +298,7 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 	switch in.Mode {
 	case config.ModeMax:
 		if !fixed && r.phases != 3 && in.CanSwitch {
-			r.doSwitch(in.Now, 3)
+			r.modeSwitch(3)
 			ev = append(ev, "Phasenwechsel 1 → 3 (Max. Ladeleistung)")
 		}
 		r.charging = true
@@ -250,6 +311,15 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 			r.charging = false
 			return Target{Phases: r.phases, Reason: "Manuell 0 kW: Pause"}, ev
 		}
+		// Gleiche Phasenzahl wie bei der Umrechnung von set/manual_kw.
+		want := 3
+		if in.ManualPhases == 1 {
+			want = 1
+		}
+		if !fixed && in.CanSwitch && r.phases != want {
+			ev = append(ev, fmt.Sprintf("Phasenwechsel %d → %d (Manuell)", r.phases, want))
+			r.modeSwitch(want)
+		}
 		r.charging = true
 		c := math.Min(math.Max(in.Manual, float64(r.ch.MinCurrent)), float64(r.maxCurrent(r.phases)))
 		return Target{Charge: true, Current: c, Phases: r.phases, Reason: fmt.Sprintf("Manuell %s A", fmtA(c))}, ev
@@ -258,7 +328,10 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 	// Modus 1 (PV) und 2 (Min + PV)
 	surplus, reason := in.Surplus, ""
 	if !in.SurplusValid {
-		surplus, reason = 0, "kein gültiger Überschuss"
+		surplus, reason = 0, noSurplusText
+		if in.SurplusWhy != "" {
+			reason += ": " + in.SurplusWhy
+		}
 	} else {
 		// Hausspeicher-Zuschuss: der Heimspeicher gibt bis BoostW dazu.
 		surplus += in.BoostW
@@ -268,7 +341,7 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 	// (Mindestleistung wie in Loxone eingestellt). Seit dem Test 16.12.
 	// klappen beide Richtungen auch mitten in der Ladung.
 	if !fixed && in.CanSwitch && in.Mode == config.ModeMin && r.phases != 3 {
-		r.doSwitch(in.Now, 3)
+		r.modeSwitch(3)
 		ev = append(ev, "Phasenwechsel 1 → 3 (Min. Ladeleistung)")
 	}
 	if !fixed && in.CanSwitch && in.Mode == config.ModePV {
@@ -316,7 +389,7 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 	if in.Mode == config.ModeMin {
 		r.charging = true
 		c := clampInt(pvA, in.MinCurrent, maxA)
-		if !in.SurplusValid && strings.HasPrefix(reason, "kein gültiger") {
+		if !in.SurplusValid && strings.HasPrefix(reason, noSurplusText) {
 			reason = fmt.Sprintf("Mindeststrom %d A (ohne gültigen Überschuss)", in.MinCurrent)
 		}
 		if reason == "" {
@@ -333,15 +406,20 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 	need := r.wattsFor(r.ch.MinCurrent, p)
 	if !fixed && in.CanSwitch && p == 3 && in.Mode == config.ModePV {
 		// Erst auf 1 Phase zurueck (Phasenwechsel oben), nicht pausieren.
-		need = r.wattsFor(r.ch.MinCurrent, 1)
+		// Beides geht nicht, wenn heute kein Wechsel mehr erlaubt ist oder
+		// der Testueberschuss endet: dann Pause, Neustart 1-phasig.
+		if !(r.charging && (r.dayLimit(in.Now) || in.TestEnded)) {
+			need = r.wattsFor(r.ch.MinCurrent, 1)
+		}
 	}
 	enough := surplus >= need
 	if !r.charging {
 		r.lackSince = time.Time{}
 		locked := !r.lastStop.IsZero() && in.Now.Sub(r.lastStop) < secs(r.ctl.RestartLockS)
-		if held(enough, &r.enoughSince, in.Now, secs(r.ctl.StartDelayS)) && !locked {
+		delay := secs(r.ctl.StartDelayS)
+		r.start.step(in.Now, in.SurplusValid, enough, delay)
+		if in.SurplusValid && enough && r.start.have >= delay && !locked {
 			r.charging = true
-			r.enoughSince = time.Time{}
 			ev = append(ev, fmt.Sprintf("Start: Überschuss %.0f W reicht für %d A auf %d Phase(n)", surplus, r.ch.MinCurrent, p))
 		} else {
 			if reason == "" {
@@ -351,18 +429,20 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 				case locked:
 					reason = "Neustart-Sperre nach Pause"
 				default:
-					reason = fmt.Sprintf("Überschuss reicht, Start nach %d s", r.ctl.StartDelayS)
+					reason = fmt.Sprintf("Überschuss reicht, Start in %.0f s", (delay - r.start.have).Seconds())
 				}
 			}
 			return Target{Charge: false, Phases: p, Reason: reason}, ev
 		}
 	} else {
-		r.enoughSince = time.Time{}
-		if (modeChanged && !enough) || held(!enough, &r.lackSince, in.Now, secs(r.ctl.StopDelayS)) {
+		atOnce := modeChanged || in.TestEnded
+		if (atOnce && !enough) || held(!enough, &r.lackSince, in.Now, secs(r.ctl.StopDelayS)) {
 			r.charging = false
 			r.lastStop = in.Now
 			r.lackSince = time.Time{}
-			if modeChanged {
+			if in.TestEnded {
+				ev = append(ev, fmt.Sprintf("Pause: Testüberschuss beendet, Überschuss %.0f W unter %.0f W", surplus, need))
+			} else if modeChanged {
 				ev = append(ev, fmt.Sprintf("Pause: Wechsel auf PV-Überschuss, Überschuss %.0f W unter %.0f W", surplus, need))
 			} else {
 				ev = append(ev, fmt.Sprintf("Pause: Überschuss %.0f W seit %d s unter %.0f W", surplus, r.ctl.StopDelayS, need))
@@ -480,7 +560,7 @@ func (r *regulator) decideTarget(in regInput, fixed, modeChanged bool, ev []stri
 	}
 	if r.targetFull {
 		if !fixed && r.phases != 3 && in.CanSwitch {
-			r.doSwitch(in.Now, 3)
+			r.modeSwitch(3)
 			ev = append(ev, "Phasenwechsel 1 → 3 (Zielladung)")
 		}
 		r.charging = true
