@@ -445,6 +445,18 @@ elsif ($action eq 'phasetest') {
     err("mosquitto_pub fehlgeschlagen: $o") if $rc != 0;
     out({ ok => JSON::PP::true });
 }
+elsif ($action eq 'testsurplus') {
+    # Testueberschuss: NICHT retained, der Dienst begrenzt ihn auf 15 min.
+    my $body = read_json_body();
+    my $w = $body->{w} // '';
+    err('Erlaubt sind 0 oder 500 bis 11000 W') unless $w =~ /^\d{1,5}$/ && ($w == 0 || ($w >= 500 && $w <= 11000));
+    my @args = mqtt_args();
+    err('Kein MQTT-Broker eingestellt') unless @args;
+    my $prefix = load_config()->{mqtt}{topic_prefix} || 'easeelox/';
+    my ($rc, $o) = run_capture('mosquitto_pub', @args, '-q', '1', '-t', "${prefix}cmd/test_surplus", '-m', $w);
+    err("mosquitto_pub fehlgeschlagen: $o") if $rc != 0;
+    out({ ok => JSON::PP::true });
+}
 elsif ($action eq 'mqtt_browse') {
     # Alle Topics einige Sekunden mitlesen (retained Werte kommen sofort) -
     # zum Finden der smartmeter-ng-/BYD-Topics auf der Seite Quellen.

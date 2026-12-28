@@ -57,7 +57,7 @@ func (e *Engine) runPhaseTest(cmd string) {
 			e.circuitBefore = &before
 		}
 		c := e.circuitValuesLocked(n)
-		e.circuitPhases = n
+		e.circuitPhases, e.circuitAt = n, time.Now()
 		e.mu.Unlock()
 		if n == 1 {
 			text = fmt.Sprintf("Stromkreis %d/0/0 A (1-phasig)", c[0])

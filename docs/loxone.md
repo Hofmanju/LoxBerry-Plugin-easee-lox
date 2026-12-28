@@ -33,7 +33,9 @@ Typische Auswahl für den Wallbox-Baustein und die Visualisierung:
 | `easeelox_state_car_connected` | Wallbox-Baustein Eingang „Fahrzeug verbunden“ |
 | `easeelox_state_power_kw` | Wallbox-Baustein Ladeleistung, Energiemanager |
 | `easeelox_state_total_kwh` | Zählerstand |
-| `easeelox_state_target_kw` | Wallbox-Baustein Modus-Wert PV (freigegebene Leistung, zeigt das echte Limit) |
+| `easeelox_state_target_kw` | Wallbox-Baustein Modus-Wert PV (nie unter der 3-phasigen Mindestleistung, siehe unten) |
+| `easeelox_state_release_kw` | nur zur Anzeige: Leistung, die der Regler gerade freigibt (0 in einer Pause) |
+| `easeelox_state_warning` (Text) | `-` oder der Grund, warum das Fahrzeug nicht lädt, z. B. für eine Benachrichtigung |
 | `easeelox_state_mode` | aktiver Modus (Rückmeldung) |
 | `easeelox_state_op_mode` | Easee-Betriebszustand 1–6 (Status-Baustein) |
 | `easeelox_state_status_code` | 0 kein Fahrzeug, 1 wartet, 2 lädt PV, 3 lädt Netz, 4 pausiert, 5 Phasenwechsel, 6 fertig, 9 Fehler |
@@ -63,6 +65,13 @@ Loxone sendet einen Ausgangsbefehl nur bei Wertänderung.
 | Eingang Leistung | ← `easeelox_state_power_kw` |
 | Eingang Modus-Wert PV | ← `easeelox_state_target_kw` |
 | Eingang SoC | ← Fahrzeug-SoC (falls vorhanden; zusätzlich an `in/car_soc` senden) |
+
+**Warum `target_kw` in einer Pause nicht 0 ist:** Liegt der Modus-Wert unter
+der Mindestleistung des Bausteins, nimmt Loxone die Freigabe weg. Easee-Lox
+wartet dann auf Loxone und Loxone auf Easee-Lox. `target_kw` meldet deshalb
+immer mindestens 6 A × 3 Phasen, auf 0,1 kW aufgerundet (4,2 kW), auch bei
+Pause, Stopp und 1-phasig. Den echten Wert zeigt `release_kw`; diesen nicht an
+den Modus-Wert anschließen.
 
 Modusplätze: 1 PV-Überschuss, 2 Min., 3 Max., 5 Zielladung, Manuell = 99.
 „Modus beim Abstecken“ nicht auf Max. stellen, sonst überschreibt Loxone den

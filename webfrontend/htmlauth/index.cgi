@@ -217,6 +217,7 @@ print <<'HTML';
     <h2>Übersicht</h2>
     <div class="notice warn" id="setup-notice" style="display:none"></div>
     <div class="notice" id="control-notice">Regler …</div>
+    <div class="notice warn" id="warning-notice" style="display:none"></div>
     <div class="card">
       <div class="status-bar"><span class="status-dot" id="dot-svc"></span><span id="txt-svc">Dienst ...</span></div>
       <div class="status-bar"><span class="status-dot" id="dot-easee"></span><span id="txt-easee">Easee ...</span></div>
@@ -449,6 +450,12 @@ print <<'HTML';
         <div class="field"><label>Sperre nach Umschaltung (s)</label><input type="number" data-path="control.phase_switch_lock_s" data-role="none"></div>
         <div class="field"><label>Höchstens pro Tag</label><input type="number" data-path="control.phase_switch_max_day" data-role="none"></div>
       </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Testüberschuss</div>
+      <div class="hint" style="margin-bottom:12px">Prüft Start und Regelung ohne Sonne: Der Regler rechnet 15 min lang mit 2.000 W Überschuss, auch die Startwartezeit läuft wie sonst. <b>Das Fahrzeug lädt dabei wirklich, was die PV nicht liefert, kommt aus dem Netz oder dem Hausspeicher.</b> Wirkt im Modus PV-Überschuss, Min. Ladeleistung und Zielladung, Loxone muss das Laden erlauben. Am Ende pausiert der Regler, wenn der echte Überschuss nicht reicht.</div>
+      <div class="btn-group"><button data-role="none" class="btn btn-primary" onclick="testSurplus(2000)">2 kW für 15 min</button><button data-role="none" class="btn btn-secondary" onclick="testSurplus(0)">Beenden</button></div>
+      <div class="hint" id="test-surplus-info"></div>
     </div>
     <div class="btn-group"><button data-role="none" class="btn btn-primary" onclick="saveConfig()">Speichern</button></div>
   </section>
@@ -891,6 +898,11 @@ async function sendSet(name, value) {
   toast(r.ok ? 'Gesendet' : (r.error || 'Fehler'), !!r.ok);
   setTimeout(pollLive, 800);
 }
+async function testSurplus(w) {
+  const r = await api('testsurplus', {method: 'POST', body: {w: String(w)}});
+  toast(r.ok ? (w ? 'Testüberschuss gestartet' : 'Testüberschuss beendet') : (r.error || 'Fehler'), !!r.ok);
+  setTimeout(pollLive, 800);
+}
 function toggleBatteryPriority() {
   const on = byId('set-battery_priority').dataset.checked !== 'true';
   byId('set-battery_priority').dataset.checked = on ? 'true' : 'false';
@@ -926,9 +938,14 @@ function applyLive(r) {
   byId('t-current').textContent = st.current_a !== undefined ? 'Ladestrom-Vorgabe ' + st.current_a + ' A' : '';
   byId('t-phases').textContent = st.phases || '–';
   byId('t-phases-s').textContent = 'Vorgabe ' + ({'0': 'automatisch', '1': 'fest 1', '3': 'fest 3'}[st.phases_setting] || '–');
+  const wn = byId('warning-notice'), warned = st.warning && st.warning !== '-';
+  wn.style.display = warned ? '' : 'none';
+  wn.textContent = warned ? 'Fahrzeug ' + st.warning : '';
+  const tw = Number(st.test_surplus_w || 0);
+  byId('test-surplus-info').textContent = tw ? 'Läuft: ' + fmt(tw, 0, 'W') + '. ' + (st.control_reason || '') : 'Kein Test aktiv.';
   const sp = l.surplus || {};
   byId('t-surplus').textContent = sp.valid ? fmt(sp.avg_w, 0, 'W') : '–';
-  byId('t-surplus-s').textContent = sp.valid ? 'jetzt ' + fmt(sp.now_w, 0, 'W') + (st.spielraum_w && st.spielraum_w !== '0' ? ', inkl. Spielraum ' + fmt(st.spielraum_w, 0, 'W') : '') : (sp.reason || '');
+  byId('t-surplus-s').textContent = sp.valid ? (Number(st.test_surplus_w || 0) ? 'Testüberschuss ' : sp.held ? 'letzter Wert ' : 'jetzt ') + fmt(sp.now_w, 0, 'W') + (st.spielraum_w && st.spielraum_w !== '0' ? ', inkl. Spielraum ' + fmt(st.spielraum_w, 0, 'W') : '') : (sp.reason || '');
   byId('t-grid').textContent = fmt(st.grid_w, 0, 'W');
   byId('t-bat').textContent = fmt(st.battery_soc, 0, '%');
   byId('t-bat-s').textContent = (st.battery_w !== undefined ? fmt(st.battery_w, 0, 'W') : '') + (st.battery_boost_active === '1' ? ' · Zuschuss aktiv' : '') + (sp.battery_first && byId('surplus_mode').value === 'grid' ? ' · Vorrang aktiv' : '');
@@ -1012,10 +1029,10 @@ const STATE_TOPICS = [
   ['total_kwh', 'Zählerstand Box'], ['car_connected', 'Fahrzeug angesteckt 0/1'], ['car_soc', 'Fahrzeug-SoC %'],
   ['grid_w', 'Netzleistung W'], ['battery_soc', 'Hausspeicher-SoC %'], ['battery_w', 'Hausspeicher-Leistung W'],
   ['battery_priority_active', 'Hausspeicher-Vorrang gerade aktiv 0/1 (nur Quelle Netzleistung)'], ['battery_boost_active', 'Hausspeicher-Zuschuss aktiv 0/1'],
-  ['spielraum_w', 'aktueller Spielraum über der Empfehlung W'], ['target_kw', 'freigegebene Ladeleistung kW (für den Wallbox-Baustein)'],
+  ['spielraum_w', 'aktueller Spielraum über der Empfehlung W'], ['target_kw', 'Freigabe kW für den Wallbox-Baustein, nie unter der 3-phasigen Mindestleistung'], ['release_kw', 'freigegebene Ladeleistung kW (echter Reglerwert, 0 in Pause)'],
   ['op_mode', 'Easee-Betriebszustand 1–6'], ['power_kw', 'Ladeleistung kW'], ['allow', 'Laden erlaubt (von Loxone) 0/1'],
-  ['phase_auto', 'Phasenautomatik off / dry / live'], ['phase_switches_today', 'Phasenwechsel heute'],
-  ['control', 'Regler: aus / trockenlauf / aktiv'], ['control_reason', 'Begründung der letzten Entscheidung (Text)'],
+  ['phase_auto', 'Phasenautomatik off / dry / live'], ['phase_switches_today', 'automatische Phasenwechsel heute'],
+  ['control', 'Regler: aus / trockenlauf / aktiv'], ['control_reason', 'Begründung der letzten Entscheidung (Text)'], ['warning', 'Warnung, warum das Fahrzeug nicht lädt (Text, - = keine)'], ['test_surplus_w', 'laufender Testüberschuss W, 0 = keiner'],
   ['target_soc', 'Zielladung: Ziel-SoC %'], ['target_time', 'Zielladung: Uhrzeit (Text)'], ['target_label', 'Zielladung als Text, immer 14 Zeichen (Ziel 80% 07:30), für KNX/Statusbaustein'], ['target_start', 'Zielladung: Start volle Leistung (Text, - = keiner)'], ['target_when', 'Zielladung: Zeitpunkt als Text (07:30, morgen 08:30, Mo 07:30)'], ['alarm_status', 'Verbindung zum Loxone-Wecker (Text)'],
   ['target_charge', 'Regler will laden 0/1'], ['target_current_a', 'Regler-Ziel Ladestrom A'], ['target_phases', 'Regler-Ziel Phasen'],
 ];
@@ -1072,7 +1089,7 @@ const HELP = {
   'control.to_1phase_w': {label: 'Zurück auf 1 Phase unter Überschuss (W)', t: 'Kleiner als der Wert für 1 → 3. Der Abstand ist die Hysterese, damit nicht ständig hin und her geschaltet wird.'},
   'control.to_1phase_delay_s': {label: '… wenn der Überschuss so lange darunter liegt (s)', t: 'Der Überschuss muss diese Zeit am Stück unter dem Wert links liegen. 300 s = 5 min.'},
   'control.phase_switch_lock_s': {label: 'Nach einer Umschaltung so lange keine weitere (s)', t: 'Sperre nach jedem Wechsel. 300 s = 5 min.'},
-  'control.phase_switch_max_day': {label: 'Höchstens so viele Umschaltungen pro Tag', t: 'Danach bleibt die aktuelle Phasenzahl bis Mitternacht.'},
+  'control.phase_switch_max_day': {label: 'Höchstens so viele Umschaltungen pro Tag', t: 'Zählt nur Wechsel der Automatik. Danach wechselt sie bis Mitternacht nicht mehr während des Ladens: Reicht es nicht für 3 Phasen, pausiert der Regler und startet 1-phasig neu.'},
   'sources.stale_after_s': {t: 'Kommt so lange kein neuer Netzwert, rechnet das Plugin keinen Überschuss mehr (lädt lieber langsamer als falsch).'},
   'mqtt.topic_prefix': {t: 'Anfang aller Topics des Plugins. Nur ändern, wenn nötig – die Loxone-Vorlagen nutzen ihn.'},
   'mqtt.client_id': {t: 'Name des Plugins am Broker. Muss eindeutig sein.'},

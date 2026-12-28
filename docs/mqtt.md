@@ -26,12 +26,15 @@ Präfix Standard `easeelox/` (einstellbar). Alle Werte als Klartext, Zahlen mit 
 | `state/battery_priority_active` | Hausspeicher-Vorrang gerade aktiv 0/1 (nur Quelle Netzleistung) |
 | `state/battery_boost_active` | Hausspeicher-Zuschuss aktiv 0/1 |
 | `state/spielraum_w` | aktueller Spielraum über der Empfehlung W |
-| `state/target_kw` | freigegebene Ladeleistung kW (für den Wallbox-Baustein) |
+| `state/target_kw` | Freigabe kW für den Wallbox-Baustein, nie unter der 3-phasigen Mindestleistung (4,2 kW), auch in Pause |
+| `state/release_kw` | freigegebene Ladeleistung kW (echter Reglerwert, 0 in Pause) |
+| `state/warning` | Warnung, wenn ein angestecktes Fahrzeug 10 min ohne guten Grund nicht lädt (Text, - = keine) |
+| `state/test_surplus_w` | laufender Testüberschuss W, 0 = keiner |
 | `state/op_mode` | Easee-Betriebszustand 1–6 |
 | `state/power_kw` | Ladeleistung kW |
 | `state/allow` | Laden erlaubt (von Loxone) 0/1 |
 | `state/phase_auto` | Phasenautomatik off / dry / live |
-| `state/phase_switches_today` | Phasenwechsel heute |
+| `state/phase_switches_today` | automatische Phasenwechsel heute (ohne Moduswechsel) |
 | `state/control` | Regler: aus / trockenlauf / aktiv |
 | `state/control_reason` | Begründung der letzten Entscheidung (Text) |
 | `state/target_soc` | Zielladung: Ziel-SoC % |
@@ -79,6 +82,14 @@ Vorgaben am besten retained senden (Loxone: `retain <topic> <v>`).
 | `in/battery_w` | Hausspeicher-Leistung (wenn kein Topic) | W, Laden + |
 | `in/car_soc` | Fahrzeug-SoC | 0–100 % |
 | `in/surplus_w` | Überschuss (nur wenn Loxone rechnet) | W |
+
+## Befehle (`cmd/…`)
+
+Nicht retained senden; retained Nachrichten ignoriert das Plugin.
+
+| Topic | Bedeutung | Werte |
+|---|---|---|
+| `cmd/test_surplus` | Testüberschuss für 15 min, siehe [Regelung](regelung.md) | 500–11000 W, 0 = beenden |
 
 ## Rohwerte (optional)
 

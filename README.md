@@ -81,7 +81,8 @@ verfügbar = −Netzleistung + Ladeleistung Wallbox + Batterieanteil − Reserve
 - Entlädt die BYD, wird die Entladeleistung abgezogen.
 - Hysterese (Standard 3 %): Vorrang endet bei Schwelle, beginnt wieder unter
   Schwelle − Hysterese. Ohne Batterie-SoC gilt der Vorrang als aktiv.
-- Netzwert älter als 60 s: kein Überschuss (`surplus_w` wird nicht gesendet).
+- Netzwert älter als 60 s: der letzte Überschuss gilt noch 5 min, danach kein
+  Überschuss (`surplus_w` wird nicht gesendet).
 
 ## MQTT-Topics (Präfix `easeelox/`)
 
@@ -139,5 +140,7 @@ cd daemon && go test ./...
 ```
 
 Ein Tag `v<version>` (muss zu `VERSION` in `plugin.cfg` passen) baut über
-GitHub Actions ein Release mit dem ZIP und `release.cfg` für die
-automatischen Updates.
+GitHub Actions eine **Vorabversion** mit dem ZIP und `release.cfg`. LoxBerry
+holt sie nicht automatisch. Nach dem Test auf GitHub beim Release „Set as a
+pre-release“ aus- und „Set as the latest release“ einschalten, erst dann
+verteilen es die automatischen Updates.

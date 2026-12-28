@@ -36,9 +36,18 @@ Unabhängig vom Modus gilt:
   lädt (höchstens `start_boost_s`), dann regelt der Regler herunter. Manche
   Fahrzeuge starten mit 6 A sehr langsam.
 - **Nach einer Pause** wartet die Box auf einen Startbefehl. Das Plugin sendet
-  nach 30 s abwechselnd „Fortsetzen“ und „Start“, höchstens 4 mal im Abstand
-  von 2 min, wenn in der Sitzung schon geladen wurde oder die Box „dynamischer
+  nach 30 s abwechselnd „Fortsetzen“ und „Start“, 4 mal im Abstand von 2 min
+  und danach alle 15 min, wenn in der Sitzung schon geladen wurde oder die Box „dynamischer
   Strom zu niedrig“ (Grund 52) meldet.
+- **Rückmeldung:** Meldet die Box 60 s nach dem Senden einen anderen Ladestrom
+  (Befehl verloren, Box neu gestartet), sendet das Plugin ihn erneut, auch die
+  0 A einer Pause. Beim Stromkreis vergleicht es nach 90 s, welche Phasen frei
+  sind. 5 Wiederholungen im Abstand von 2 min, danach alle 15 min.
+- **Sendefehler:** Der Abstand bis zum nächsten Versuch wächst von 10 s auf
+  5 min, damit Easee den Zugang nicht sperrt.
+- **Startwartezeit** (`start_delay_s`): Sie zählt bei genug Überschuss hoch und
+  bei einem Einbruch genauso schnell herunter. Ohne gültigen Wert bleibt sie
+  stehen und beginnt nach 5 min von vorn.
 - Sinkt der Überschuss, wird sofort abgesenkt (kleinerer Wert aus Mittel und
   aktuellem Wert); erhöht wird höchstens alle `send_interval_s`.
 
@@ -67,7 +76,34 @@ Unabhängig vom Modus gilt:
 - **Zuschuss** (`battery_boost_soc`, `battery_boost_w`): Ab diesem SoC darf der
   Hausspeicher bis zu `battery_boost_w` beisteuern, um die nächste
   Ampere-Stufe (3-phasig ≈ 690 W) zu erreichen; die Reserve entfällt dann.
-- Netzwert älter als `stale_after_s`: kein gültiger Überschuss.
+
+### Messlücken
+
+- Messwert älter als `stale_after_s`: Der zuletzt berechnete Überschuss gilt
+  noch 5 min (`control_reason` zeigt „letzter Wert“), danach gibt es keinen
+  gültigen Überschuss. Bei der Quelle `recommend` begrenzt die aktuelle
+  Empfehlung den gehaltenen Wert.
+- Quelle `recommend` ganz ohne Netzleistung: Die Empfehlung gilt 30 min, weil
+  Loxone sie nur bei Änderung sendet. Mit Netzleistung gilt sie unbegrenzt.
+
+### Warnung
+
+`state/warning` und eine Protokollzeile melden mit Grund, wenn ein
+angestecktes Fahrzeug im Modus PV oder Zielladung seit 10 min nicht lädt,
+obwohl
+
+- mehr als die Mindestleistung + 200 W eingespeist wird,
+- oder kein aktueller Überschuss vorliegt,
+- oder der Regler laden will und die Box nicht startet.
+
+### Testüberschuss
+
+Die Knöpfe auf der Seite Regelung (oder `cmd/test_surplus`) ersetzen den
+Überschuss für 15 min durch einen festen Wert, um Start und Phasenwahl ohne
+Sonne zu prüfen. Alles andere läuft wie im Betrieb, auch die Startwartezeit.
+**Was die PV nicht liefert, kommt dabei aus dem Netz oder dem Hausspeicher.**
+Am Ende pausiert der Regler sofort, wenn der echte Überschuss nicht reicht.
+Ein Neustart des Dienstes beendet den Test.
 
 ## Phasen
 
@@ -82,6 +118,12 @@ Unabhängig vom Modus gilt:
   `to_1phase_delay_s` → 1-phasig, ab `to_3phase_w` für `to_3phase_delay_s` →
   3-phasig, Sperre `phase_switch_lock_s`, höchstens `phase_switch_max_day`
   Wechsel am Tag.
+- Wechsel, die der Lademodus verlangt (Min., Max., Manuell, volle Leistung der
+  Zielladung), zählen weder für die Sperre noch für die Tagesgrenze.
+- Ist die Tagesgrenze erreicht und reicht der Überschuss `stop_delay_s` lang
+  nicht für 3 Phasen, pausiert der Regler und startet danach 1-phasig.
+- Manuell lädt mit Live-Phasenautomatik 3-phasig, mit `set/phases` = 1
+  1-phasig (wie bei der Umrechnung von `set/manual_kw`).
 - Vor dem ersten Wechsel merkt sich das Plugin die Stromkreis-Grenzen und
   stellt sie für 3 Phasen wieder her.
 
