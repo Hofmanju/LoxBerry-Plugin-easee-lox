@@ -534,7 +534,7 @@ print <<'HTML';
 </div>
 <script>
 const API = 'api.cgi';
-const UI_BUILD = '0.3.32';
+const UI_BUILD = 'dev'; // setzt build.sh
 let CONFIG = null;        // zuletzt geladene Konfiguration
 let ORIGINAL = {};        // path -> Wert beim Laden (fuer Aenderungsmarkierung)
 let LIVE = null;

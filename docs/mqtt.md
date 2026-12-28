@@ -15,7 +15,7 @@ Präfix Standard `easeelox/` (einstellbar). Alle Werte als Klartext, Zahlen mit 
 | `state/phases` | aktive Phasen |
 | `state/surplus_w` | Überschuss W (gemittelt) |
 | `state/surplus_now_w` | Überschuss W (aktuell) |
-| `state/session_kwh` | Energie dieser Ladung |
+| `state/session_kwh` | Energie dieser Ladung kWh, seit dem Anstecken. Bleibt nach dem Abstecken stehen, bis wieder ein Fahrzeug angesteckt wird |
 | `state/session_pv_share` | PV-Anteil dieser Ladung % |
 | `state/total_kwh` | Zählerstand Box |
 | `state/car_connected` | Fahrzeug angesteckt 0/1 |

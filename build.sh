@@ -25,6 +25,8 @@ build amd64 amd64
 
 cp -r plugin.cfg postroot.sh preupgrade.sh LICENSE THIRD-PARTY-NOTICES.md README.md \
   config icons templates uninstall sudoers webfrontend "$STAGE/easeelox/"
+sed -i "s/const UI_BUILD = 'dev'/const UI_BUILD = '$VERSION'/" "$STAGE/easeelox/webfrontend/htmlauth/index.cgi"
+grep -q "UI_BUILD = '$VERSION'" "$STAGE/easeelox/webfrontend/htmlauth/index.cgi"
 mkdir -p "$OUT"
 rm -f "$OUT/easeelox-$VERSION.zip"
 (cd "$STAGE" && zip -qr9 - easeelox) > "$OUT/easeelox-$VERSION.zip"
