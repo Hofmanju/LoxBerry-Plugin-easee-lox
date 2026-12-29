@@ -64,6 +64,9 @@ type AlarmEntry struct {
 	Modes      []int  `json:"modes"`  // Betriebsmodi, 3 = Montag ... 9 = Sonntag
 	NightLight bool   `json:"night_light,omitempty"`
 	Daily      bool   `json:"daily,omitempty"`
+	// OnceAt: Zeitpunkt eines einmaligen Eintrags (Unix-Sekunden). Kommt
+	// nicht vom Miniserver, die Engine legt ihn fest.
+	OnceAt int64 `json:"once_at,omitempty"`
 }
 
 // ParseEntryList liest den Text des Zustands entryList.

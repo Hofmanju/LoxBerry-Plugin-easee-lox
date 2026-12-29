@@ -150,10 +150,18 @@ Modus 2 (Mindeststrom).
   Eintrag des Wecker-Bausteins `loxone.alarm_name` ist ein Ladeziel. Uhrzeit
   und Wochentage kommen aus dem Eintrag, das Ziel aus dem Namen:
   „Pendeln 30“, „Pendeln 30%“, „Fahrt Max“ (= 100 %). Ohne Zahl gilt
-  `default_target_soc` bzw. der zuletzt gesetzte Ziel-SoC. Haben mehrere
-  Einträge denselben Tag, gilt das höchste Ziel. Ohne aktiven Eintrag lädt
-  Zielladung nur mit PV. Feiertags-/Urlaubsmodi des Weckers wertet das Plugin
+  `default_target_soc` bzw. der zuletzt gesetzte Ziel-SoC. Einträge ohne
+  Wochentag gelten einmalig, zum nächsten Auftreten der Uhrzeit. Ohne aktiven
+  Eintrag lädt Zielladung nur mit PV. Feiertags-/Urlaubsmodi des Weckers wertet das Plugin
   nicht aus.
+- **Mehrere Einträge an einem Tag:** Für jedes noch offene Ziel wird der
+  späteste Start errechnet, der früheste davon gilt. Beispiel: 07:30 Uhr 30 %
+  und 08:00 Uhr 50 %, Fahrzeug bei 32 %: geplant wird für 50 % um 08:00 Uhr.
+  Beginnt das nächste Ziel höchstens 30 min nach dem letzten, lädt das
+  Fahrzeug ohne Pause weiter. Ziele späterer Tage zählen, sobald ihr Start
+  fällig ist. Die Anzeige (`state/target_label` usw.) nennt das Ziel, nach dem
+  gerade geplant wird; sind alle erreicht, das höchste des nächsten Tages mit
+  Zielen.
 - **Ohne Wecker:** `set/target_soc` und `set/target_time` (Stunden wie `7,5`
   oder `07:30`).
 

@@ -2,6 +2,11 @@
 
 Neueste zuerst.
 
+- **0.3.35** (2026-12-29, Vorabversion): Zielladung mit mehreren Weckern
+  - Einmalige Loxone-Wecker (ohne Wochentag) zählen als Ladeziel, zum nächsten Auftreten der Uhrzeit; danach nicht noch einmal
+  - Mehrere Ziele an einem Tag werden so eingeplant, dass jedes rechtzeitig erreicht wird (vorher nur das höchste)
+  - Ändert sich das Ziel während der Volladung (Wecker gelöscht oder verschoben), wird neu geplant
+  - Protokoll nennt bei Weckern „einmalig“ mit Datum, „täglich“ oder den Betriebsmodus ohne Wochentag
 - **0.3.34** (2026-12-28, Vorabversion): „Diese Ladung“ (`state/session_kwh`) springt nicht mehr auf 0, wenn Easee zwischendurch 0 meldet; ebenso bleibt der PV-Anteil erhalten. Beide zählen vom Anstecken bis zum nächsten Anstecken. Easee sendet Energiewerte nur selten (im Test 12 min lang keinen), deshalb rechnet das Plugin aus der Ladeleistung mit. Die Oberfläche zeigt die richtige Version
 - **0.3.33** (2026-12-28, Vorabversion): Robustere Überschussregelung
   - `state/target_kw` nie unter der 3-phasigen Mindestleistung (4,2 kW), auch in Pause: verhindert die gegenseitige Sperre mit dem Loxone-Wallbox-Baustein. Echter Reglerwert neu in `state/release_kw`

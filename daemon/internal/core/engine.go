@@ -558,10 +558,12 @@ func (e *Engine) alarmActiveLocked() bool {
 
 // SetAlarmEntries: neue Eintraege des Loxone-Weckers.
 func (e *Engine) SetAlarmEntries(entries []loxone.AlarmEntry) {
-	if entries == nil {
-		entries = []loxone.AlarmEntry{}
-	}
+	e.setAlarmEntries(time.Now(), entries)
+}
+
+func (e *Engine) setAlarmEntries(now time.Time, entries []loxone.AlarmEntry) {
 	e.mu.Lock()
+	entries = fixOnce(now, e.alarmEntries, entries)
 	changed := !sameEntries(e.alarmEntries, entries)
 	e.alarmEntries = entries
 	if changed {
@@ -602,10 +604,23 @@ func entriesText(entries []loxone.AlarmEntry) string {
 		if en.Active {
 			state = "aktiv"
 		}
-		parts = append(parts, fmt.Sprintf("%s %s %s (%s)", strings.TrimSpace(en.Name), clockText(en.TimeS/60), modesText(en.Modes), state))
+		parts = append(parts, fmt.Sprintf("%s %s %s (%s)", strings.TrimSpace(en.Name), clockText(en.TimeS/60), daysText(en), state))
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, "; ")
+}
+
+// daysText: wann der Eintrag gilt ("Mo-Fr", "täglich", "einmalig 30.12.").
+func daysText(en loxone.AlarmEntry) string {
+	switch {
+	case isOnce(en) && en.OnceAt > 0:
+		return "einmalig " + time.Unix(en.OnceAt, 0).Format("02.01.")
+	case isOnce(en):
+		return "einmalig"
+	case len(en.Modes) == 0:
+		return "täglich"
+	}
+	return modesText(en.Modes)
 }
 
 // modesText: Wochentage als Text (Mo-Fr, Sa-So, Mo,Mi).
@@ -638,7 +653,12 @@ func modesText(modes []int) string {
 		i = j + 1
 	}
 	if len(parts) == 0 {
-		return "ohne Tage"
+		// Zeigt im Protokoll, was der Miniserver geschickt hat.
+		var ms []string
+		for _, m := range modes {
+			ms = append(ms, strconv.Itoa(m))
+		}
+		return "ohne Wochentag (Modus " + strings.Join(ms, "+") + ")"
 	}
 	return strings.Join(parts, ",")
 }
@@ -1102,17 +1122,14 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		CarSoCValid:  !e.carSoC.t.IsZero() && e.carSoC.err == "",
 	}
 	if e.alarmActiveLocked() {
-		e.alarmPlan, e.alarmPlanOK = nextAlarm(now, e.alarmEntries, e.cfg.Charging.DefaultTargetSoC)
-		if e.alarmPlanOK {
-			in.TargetSoC = e.alarmPlan.SoC
-			in.TargetAt = e.alarmPlan.At
-			in.TargetMin = e.alarmPlan.At.Hour()*60 + e.alarmPlan.At.Minute()
-		} else {
-			in.TargetNone = true
-		}
+		in.Targets = alarmTargets(now, e.alarmEntries, e.cfg.Charging.DefaultTargetSoC)
+		in.TargetNone = len(in.Targets) == 0
 	}
 	old := e.target
 	t, events := e.reg.step(in)
+	if e.alarmPlanOK = len(in.Targets) > 0; e.alarmPlanOK {
+		e.alarmPlan, _ = e.reg.pickTarget(in) // fuer die Anzeige, in jedem Modus
+	}
 	e.target = t
 	if e.cfg.Control.PhaseAuto == "dry" {
 		// Was wuerde die Automatik tun? Nur protokollieren.
