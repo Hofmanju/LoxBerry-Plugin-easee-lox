@@ -177,6 +177,9 @@ type Engine struct {
 	alarmPlan      alarmPlan
 	alarmPlanOK    bool
 	alarmEntries   []loxone.AlarmEntry
+	alarmNextID    string // naechster Eintrag laut Miniserver
+	alarmNextSecs  float64
+	alarmNextText  string // zuletzt protokolliert
 
 	client          mqtt.Client
 	mqttState       string
@@ -561,6 +564,28 @@ func (e *Engine) SetAlarmEntries(entries []loxone.AlarmEntry) {
 	e.setAlarmEntries(time.Now(), entries)
 }
 
+// SetAlarmNext: naechster Eintrag laut Miniserver (nextEntry, nextEntryTime).
+func (e *Engine) SetAlarmNext(id string, secs float64) {
+	e.mu.Lock()
+	e.alarmNextID, e.alarmNextSecs = id, secs
+	e.mu.Unlock()
+}
+
+// alarmNextLocked wertet die Meldung aus. Der Text ist fuers Protokoll.
+func (e *Engine) alarmNextLocked(now time.Time) (*alarmNext, string) {
+	if e.alarmNextID == "" {
+		return nil, ""
+	}
+	if e.alarmNextSecs <= 0 {
+		return nil, "keine"
+	}
+	n, ok := resolveNext(e.alarmEntries, e.alarmNextID, e.alarmNextSecs, now.Location())
+	if !ok {
+		return nil, fmt.Sprintf("nicht auswertbar (Eintrag %s, Wert %.0f)", e.alarmNextID, e.alarmNextSecs)
+	}
+	return &n, fmt.Sprintf("%s, %s (%s)", n.At.Format("02.01. 15:04"), strings.TrimSpace(n.Entry.Name), daysText(n.Entry))
+}
+
 // LogAlarmRaw protokolliert, was der Miniserver geschickt hat.
 func (e *Engine) LogAlarmRaw(entryList, modes string) {
 	if r := []rune(entryList); len(r) > 3000 {
@@ -634,7 +659,7 @@ func daysText(en loxone.AlarmEntry) string {
 	return modesText(en.Modes)
 }
 
-// modesText: Wochentage als Text (Mo-Fr, Sa-So, Mo,Mi).
+// modesText: Wochentage und Betriebsarten als Text (Mo-Fr, Mo,Mi, Freier Tag).
 func modesText(modes []int) string {
 	var days [7]bool
 	for _, m := range modes {
@@ -663,13 +688,17 @@ func modesText(modes []int) string {
 		}
 		i = j + 1
 	}
-	if len(parts) == 0 {
-		// Zeigt im Protokoll, was der Miniserver geschickt hat.
-		var ms []string
-		for _, m := range modes {
-			ms = append(ms, strconv.Itoa(m))
+	for _, m := range modes {
+		switch {
+		case m == 0:
+			parts = append(parts, "Feiertag")
+		case m == 1:
+			parts = append(parts, "Urlaub")
+		case m == 2:
+			parts = append(parts, "Freier Tag")
+		case m < 0 || m > 9:
+			parts = append(parts, "Betriebsart "+strconv.Itoa(m))
 		}
-		return "ohne Wochentag (Modus " + strings.Join(ms, "+") + ")"
 	}
 	return strings.Join(parts, ",")
 }
@@ -1132,12 +1161,21 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		CarSoC:       e.carSoC.v,
 		CarSoCValid:  !e.carSoC.t.IsZero() && e.carSoC.err == "",
 	}
+	alarmEvent := ""
 	if e.alarmActiveLocked() {
-		in.Targets = alarmTargets(now, e.alarmEntries, e.cfg.Charging.DefaultTargetSoC)
+		next, text := e.alarmNextLocked(now)
+		if text != e.alarmNextText {
+			e.alarmNextText = text
+			alarmEvent = "Loxone-Wecker: nächste Weckzeit laut Miniserver: " + text
+		}
+		in.Targets = alarmTargets(now, e.alarmEntries, e.cfg.Charging.DefaultTargetSoC, next)
 		in.TargetNone = len(in.Targets) == 0
 	}
 	old := e.target
 	t, events := e.reg.step(in)
+	if alarmEvent != "" {
+		events = append([]string{alarmEvent}, events...)
+	}
 	if e.alarmPlanOK = len(in.Targets) > 0; e.alarmPlanOK {
 		e.alarmPlan, _ = e.reg.pickTarget(in) // fuer die Anzeige, in jedem Modus
 	}

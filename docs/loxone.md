@@ -97,7 +97,9 @@ der Quellen-Seite das Topic leer lassen bzw. Quelle „Empfehlung“ wählen).
 
    „Max“ im Namen = 100 %. Die Loxone-App entfernt beim Bearbeiten ein
    `%`-Zeichen aus dem Namen – das Plugin erkennt die Zahl auch ohne.
-   Ein Eintrag ohne Tage gilt einmalig. Mehrere Einträge am selben Tag sind
+   Einträge mit „Feiertag“, „Urlaub“ oder „Freier Tag/Schulferien“ zählen,
+   wenn der Miniserver sie als nächste Weckzeit meldet. Ein Eintrag ohne Tage
+   gilt einmalig. Mehrere Einträge am selben Tag sind
    erlaubt, jedes Ziel wird rechtzeitig eingeplant.
 3. Wallbox dauerhaft auf **Zielladung** lassen: bis zum errechneten Start
    lädt sie wie im PV-Modus.

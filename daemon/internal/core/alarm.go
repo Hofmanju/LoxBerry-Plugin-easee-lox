@@ -2,6 +2,7 @@ package core
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,8 +59,8 @@ func alarmSoC(name string, def int) int {
 func isOnce(e loxone.AlarmEntry) bool { return len(e.Modes) == 0 && !e.Daily }
 
 // entryOn: gilt der wiederkehrende Eintrag an diesem Tag? Betriebsmodi
-// 3 = Montag ... 9 = Sonntag; Feiertag/Urlaub kennt der Dienst nicht und
-// ignoriert sie.
+// 3 = Montag ... 9 = Sonntag; Feiertag/Urlaub kennt nur der Miniserver
+// (siehe alarmNext).
 func entryOn(e loxone.AlarmEntry, day time.Time) bool {
 	if len(e.Modes) == 0 {
 		return e.Daily
@@ -114,26 +115,93 @@ func fixOnce(now time.Time, old, entries []loxone.AlarmEntry) []loxone.AlarmEntr
 	return out
 }
 
+// alarmNext: naechster Eintrag, wie ihn der Miniserver meldet. Er beruecksichtigt
+// auch Betriebsarten (Feiertag, Urlaub, Freier Tag), die der Dienst nicht kennt.
+type alarmNext struct {
+	At    time.Time
+	Entry loxone.AlarmEntry
+}
+
+// resolveNext macht aus nextEntry/nextEntryTime einen Zeitpunkt. Ob Loxone ab
+// 2009 in Ortszeit oder UTC zaehlt, ist nicht dokumentiert: es gilt, was zur
+// Uhrzeit des Eintrags passt. Passt nichts, wird der Wert nicht benutzt.
+func resolveNext(entries []loxone.AlarmEntry, id string, secs float64, loc *time.Location) (alarmNext, bool) {
+	if secs <= 0 {
+		return alarmNext{}, false
+	}
+	utc := time.Date(2009, 1, 1, 0, 0, int(secs), 0, time.UTC)
+	y, m, d := utc.Date()
+	wall := time.Date(y, m, d, utc.Hour(), utc.Minute(), utc.Second(), 0, loc)
+	for _, e := range entries {
+		if e.ID != id || !e.Active {
+			continue
+		}
+		for _, at := range []time.Time{wall, utc.In(loc)} {
+			if at.Hour()*3600+at.Minute()*60+at.Second() == e.TimeS {
+				return alarmNext{at, e}, true
+			}
+		}
+	}
+	return alarmNext{}, false
+}
+
+// specialShared: Betriebsart (nicht Wochentag), die beide Eintraege haben.
+// first: Feiertag, Urlaub oder Freier Tag (0 bis 2); diese haben im Wecker
+// Vorrang vor den Wochentagen.
+func specialShared(a, b loxone.AlarmEntry) (shared, first bool) {
+	for _, m := range a.Modes {
+		if (m < 3 || m > 9) && slices.Contains(b.Modes, m) {
+			shared = true
+			first = first || (m >= 0 && m <= 2)
+		}
+	}
+	return shared, first
+}
+
 // alarmTargets: alle Ladeziele der naechsten 8 Tage, nach Zeit sortiert.
-func alarmTargets(now time.Time, entries []loxone.AlarmEntry, def int) []alarmPlan {
+// next (oder nil) ist der naechste Eintrag laut Miniserver: Frueheres faellt
+// weg, und haengt er an einer Betriebsart, gelten an seinem Tag die Eintraege
+// mit derselben Betriebsart.
+func alarmTargets(now time.Time, entries []loxone.AlarmEntry, def int, next *alarmNext) []alarmPlan {
 	var out []alarmPlan
+	if next != nil && !next.At.After(now) {
+		next = nil
+	}
 	add := func(e loxone.AlarmEntry, at time.Time) {
-		if at.After(now) {
+		if at.After(now) && (next == nil || !at.Before(next.At)) {
 			out = append(out, alarmPlan{At: at, SoC: alarmSoC(e.Name, def), Name: strings.TrimSpace(e.Name)})
 		}
+	}
+	// Vorrangige Betriebsart am Tag des naechsten Eintrags: keine Wochentage.
+	special := false
+	if next != nil && !entryOn(next.Entry, next.At) {
+		_, special = specialShared(next.Entry, next.Entry)
 	}
 	for _, e := range entries {
 		if !e.Active {
 			continue
 		}
+		onNextDay := false
+		if next != nil {
+			shared, _ := specialShared(next.Entry, e)
+			onNextDay = shared || e.ID == next.Entry.ID
+		}
 		if isOnce(e) {
-			if e.OnceAt > 0 {
+			switch {
+			case next != nil && e.ID == next.Entry.ID:
+				add(e, next.At)
+			case e.OnceAt > 0:
 				add(e, time.Unix(e.OnceAt, 0).In(now.Location()))
 			}
 			continue
 		}
 		for i := 0; i < 8; i++ {
-			if at := alarmAt(now, i, e.TimeS); entryOn(e, at) {
+			at := alarmAt(now, i, e.TimeS)
+			on := entryOn(e, at)
+			if next != nil && sameDay(at, next.At) {
+				on = onNextDay || (on && !special)
+			}
+			if on {
 				add(e, at)
 			}
 		}

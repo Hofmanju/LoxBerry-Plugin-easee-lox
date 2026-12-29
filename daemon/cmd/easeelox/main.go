@@ -136,6 +136,7 @@ func main() {
 				Status:    eng.SetAlarmStatus,
 				Entries:   eng.SetAlarmEntries,
 				Raw:       eng.LogAlarmRaw,
+				Next:      eng.SetAlarmNext,
 				Logf:      log.Printf,
 			})
 		}

@@ -152,8 +152,13 @@ Modus 2 (Mindeststrom).
   „Pendeln 30“, „Pendeln 30%“, „Fahrt Max“ (= 100 %). Ohne Zahl gilt
   `default_target_soc` bzw. der zuletzt gesetzte Ziel-SoC. Einträge ohne
   Wochentag gelten einmalig, zum nächsten Auftreten der Uhrzeit. Ohne aktiven
-  Eintrag lädt Zielladung nur mit PV. Feiertags-/Urlaubsmodi des Weckers wertet das Plugin
-  nicht aus.
+  Eintrag lädt Zielladung nur mit PV.
+- **Einträge mit Betriebsart** (Feiertag, Urlaub, Freier Tag/Schulferien):
+  Das Plugin liest vom Miniserver, welcher Eintrag als nächster weckt. Hängt
+  er an einer dieser Betriebsarten, gelten an dem Tag nur die Einträge mit
+  derselben Betriebsart, nicht die nach Wochentag. Bekannt ist das nur, soweit
+  der Miniserver es im Voraus weiß: Wird die Betriebsart erst nachts per Logik
+  eingeschaltet, plant das Plugin ab dann um.
 - **Mehrere Einträge an einem Tag:** Für jedes noch offene Ziel wird der
   späteste Start errechnet, der früheste davon gilt. Beispiel: 07:30 Uhr 30 %
   und 08:00 Uhr 50 %, Fahrzeug bei 32 %: geplant wird für 50 % um 08:00 Uhr.

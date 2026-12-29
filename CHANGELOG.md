@@ -2,7 +2,9 @@
 
 Neueste zuerst.
 
-- **0.3.36** (2026-12-29, Vorabversion): Protokoll zeigt nach jedem Verbinden mit dem Miniserver die Weckereinträge als Rohdaten
+- **0.3.36** (2026-12-29, Vorabversion): Weckereinträge mit Betriebsart (Feiertag, Urlaub, Freier Tag/Schulferien) zählen als Ladeziel
+  - Das Plugin liest vom Miniserver, welcher Eintrag als nächster weckt. Hängt er an einer dieser Betriebsarten, gelten an dem Tag nur die Einträge mit dieser Betriebsart, sonst die nach Wochentag
+  - Protokoll nennt die nächste Weckzeit laut Miniserver und nach jedem Verbinden die Weckereinträge als Rohdaten
 - **0.3.35** (2026-12-29, Vorabversion): Zielladung mit mehreren Weckern
   - Einmalige Loxone-Wecker (ohne Wochentag) zählen als Ladeziel, zum nächsten Auftreten der Uhrzeit; danach nicht noch einmal
   - Mehrere Ziele an einem Tag werden so eingeplant, dass jedes rechtzeitig erreicht wird (vorher nur das höchste)

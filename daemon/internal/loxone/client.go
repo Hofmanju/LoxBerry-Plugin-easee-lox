@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -55,7 +56,10 @@ type Options struct {
 	Entries func([]AlarmEntry)
 	// Raw liefert den Rohtext der Eintraege nach jedem Verbinden und bei
 	// Aenderung, dazu die Namen der Betriebsmodi (fuer das Protokoll).
-	Raw  func(entryList, modes string)
+	Raw func(entryList, modes string)
+	// Next: naechster Eintrag laut Miniserver (nextEntry, nextEntryTime in
+	// Sekunden seit 1.1.2009), -1 = keiner.
+	Next func(id string, secs float64)
 	Logf func(format string, args ...any)
 }
 
@@ -180,7 +184,7 @@ type conn struct {
 	iv     []byte
 	salt   string
 	texts  chan []byte // Antworten (Kennung 0)
-	events chan []byte // Text-Ereignistabellen (Kennung 3)
+	events chan event  // Ereignistabellen
 	done   chan struct{}
 	err    error
 	wmu    sync.Mutex
@@ -197,7 +201,7 @@ func session(ctx context.Context, o Options) error {
 	if err != nil {
 		return fmt.Errorf("Websocket: %w", err)
 	}
-	c := &conn{ws: ws, texts: make(chan []byte, 4), events: make(chan []byte, 16), done: make(chan struct{})}
+	c := &conn{ws: ws, texts: make(chan []byte, 4), events: make(chan event, 256), done: make(chan struct{})}
 	defer ws.Close()
 	go c.readLoop()
 	stop := context.AfterFunc(ctx, func() { ws.Close() })
@@ -213,7 +217,7 @@ func session(ctx context.Context, o Options) error {
 	if err != nil {
 		return fmt.Errorf("Strukturdatei: %w", err)
 	}
-	stateUUID, err := findAlarm(raw, o.AlarmName)
+	st, err := findAlarm(raw, o.AlarmName)
 	if err != nil {
 		return err
 	}
@@ -224,6 +228,13 @@ func session(ctx context.Context, o Options) error {
 	o.Logf("Miniserver verbunden, Wecker %q gefunden", o.AlarmName)
 
 	modes, lastRaw := operatingModes(raw), ""
+	nextID, nextTime := "", 0.0
+	haveTime := false
+	next := func() {
+		if o.Next != nil && nextID != "" && haveTime {
+			o.Next(nextID, nextTime)
+		}
+	}
 	keep := time.NewTicker(60 * time.Second)
 	defer keep.Stop()
 	for {
@@ -239,8 +250,27 @@ func session(ctx context.Context, o Options) error {
 		case <-c.texts:
 			// keine offene Anfrage: ignorieren
 		case tbl := <-c.events:
-			for _, ev := range parseTextEvents(tbl) {
-				if ev.uuid != stateUUID {
+			if tbl.id == 2 {
+				hit := false
+				for _, ev := range parseValueEvents(tbl.data) {
+					switch ev.uuid {
+					case st.nextEntry:
+						nextID, hit = strconv.FormatFloat(ev.value, 'f', -1, 64), true
+					case st.nextTime:
+						nextTime, haveTime, hit = ev.value, true, true
+					}
+				}
+				if hit {
+					next()
+				}
+				continue
+			}
+			for _, ev := range parseTextEvents(tbl.data) {
+				if ev.uuid == st.nextEntry { // je nach Version Text oder Zahl
+					nextID = strings.TrimSpace(ev.text)
+					next()
+				}
+				if ev.uuid != st.entryList {
 					continue
 				}
 				if o.Raw != nil && ev.text != lastRaw {
@@ -345,8 +375,8 @@ func (c *conn) readLoop() {
 			case c.texts <- data:
 			default:
 			}
-		case 3:
-			c.events <- data
+		case 2, 3: // Zahlen- und Textwerte
+			c.events <- event{id, data}
 		}
 	}
 }
@@ -616,9 +646,14 @@ func saveToken(path string, t tokenInfo) {
 
 // -- Strukturdatei und Ereignisse -------------------------------------------
 
+// alarmStates: UUIDs der Zustaende des Weckers.
+type alarmStates struct {
+	entryList, nextEntry, nextTime string
+}
+
 // findAlarm sucht den Wecker-Baustein mit dem Namen und liefert die UUID
 // seines Zustands entryList.
-func findAlarm(raw []byte, name string) (string, error) {
+func findAlarm(raw []byte, name string) (alarmStates, error) {
 	var s struct {
 		Controls map[string]struct {
 			Name   string         `json:"name"`
@@ -627,7 +662,7 @@ func findAlarm(raw []byte, name string) (string, error) {
 		} `json:"controls"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
-		return "", fmt.Errorf("Strukturdatei: %w", err)
+		return alarmStates{}, fmt.Errorf("Strukturdatei: %w", err)
 	}
 	var found []string
 	for _, ctl := range s.Controls {
@@ -636,15 +671,19 @@ func findAlarm(raw []byte, name string) (string, error) {
 		}
 		found = append(found, ctl.Name)
 		if strings.EqualFold(strings.TrimSpace(ctl.Name), strings.TrimSpace(name)) {
-			if u, ok := ctl.States["entryList"].(string); ok {
-				return strings.ToLower(u), nil
+			id := func(k string) string {
+				u, _ := ctl.States[k].(string)
+				return strings.ToLower(u)
+			}
+			if id("entryList") != "" {
+				return alarmStates{id("entryList"), id("nextEntry"), id("nextEntryTime")}, nil
 			}
 		}
 	}
 	if len(found) == 0 {
-		return "", fmt.Errorf("kein Wecker für diesen Benutzer sichtbar (Rechte?)")
+		return alarmStates{}, fmt.Errorf("kein Wecker für diesen Benutzer sichtbar (Rechte?)")
 	}
-	return "", fmt.Errorf("Wecker „%s“ nicht gefunden (sichtbar: %s)", name, strings.Join(found, ", "))
+	return alarmStates{}, fmt.Errorf("Wecker „%s“ nicht gefunden (sichtbar: %s)", name, strings.Join(found, ", "))
 }
 
 // operatingModes: Betriebsmodi der Strukturdatei ausser den Wochentagen
@@ -668,6 +707,26 @@ func operatingModes(raw []byte) string {
 		parts = append(parts, fmt.Sprintf("%d %v", n, s.Modes[strconv.Itoa(n)]))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// event: eine Ereignistabelle mit ihrer Kennung (2 = Zahlen, 3 = Texte).
+type event struct {
+	id   byte
+	data []byte
+}
+
+type valueEvent struct {
+	uuid  string
+	value float64
+}
+
+// parseValueEvents: je Ereignis UUID (16) und Wert (float64 LE).
+func parseValueEvents(b []byte) []valueEvent {
+	var out []valueEvent
+	for ; len(b) >= 24; b = b[24:] {
+		out = append(out, valueEvent{uuidString(b[:16]), math.Float64frombits(binary.LittleEndian.Uint64(b[16:24]))})
+	}
+	return out
 }
 
 type textEvent struct {

@@ -30,21 +30,21 @@ func plansText(ts []alarmPlan) string {
 
 func TestAlarmTargetsOnce(t *testing.T) {
 	es := fixOnce(at(29, 18, 0), nil, rac16)
-	if got := plansText(alarmTargets(at(29, 18, 0), es, 80)); !strings.HasPrefix(got, "30. 07:30 30, 30. 08:00 50, 31. 07:30 30, 01. 07:30 30, 02. 08:00 50") {
+	if got := plansText(alarmTargets(at(29, 18, 0), es, 80, nil)); !strings.HasPrefix(got, "30. 07:30 30, 30. 08:00 50, 31. 07:30 30, 01. 07:30 30, 02. 08:00 50") {
 		t.Fatal(got)
 	}
 	// Nach dem Wecken rollt der einmalige Eintrag nicht weiter
-	if got := plansText(alarmTargets(at(30, 8, 0), es, 80)); !strings.HasPrefix(got, "31. 07:30 30, 01.") {
+	if got := plansText(alarmTargets(at(30, 8, 0), es, 80, nil)); !strings.HasPrefix(got, "31. 07:30 30, 01.") {
 		t.Fatal(got)
 	}
 	// Eintrag nur mit Sondermodus: kein Wochentag, nicht einmalig
 	odd := fixOnce(at(29, 18, 0), nil, []loxone.AlarmEntry{{ID: "x", Active: true, TimeS: 3600, Modes: []int{1}}})
-	if ts := alarmTargets(at(29, 18, 0), odd, 80); len(ts) != 0 || odd[0].OnceAt != 0 {
+	if ts := alarmTargets(at(29, 18, 0), odd, 80, nil); len(ts) != 0 || odd[0].OnceAt != 0 {
 		t.Fatalf("%+v", ts)
 	}
 	// Taeglich (Nachtlicht)
 	day := fixOnce(at(29, 18, 0), nil, []loxone.AlarmEntry{{ID: "x", Active: true, TimeS: 3600, NightLight: true, Daily: true}})
-	if ts := alarmTargets(at(29, 18, 0), day, 80); len(ts) != 7 {
+	if ts := alarmTargets(at(29, 18, 0), day, 80, nil); len(ts) != 7 {
 		t.Fatalf("%+v", ts)
 	}
 }
@@ -84,7 +84,7 @@ func TestAlarmTargetsDST(t *testing.T) {
 		t.Skip(err)
 	}
 	now := time.Date(2027, 3, 27, 20, 0, 0, 0, loc) // Umstellung am 28.03.
-	ts := alarmTargets(now, []loxone.AlarmEntry{{Active: true, TimeS: 7 * 3600, Modes: []int{9}}}, 80)
+	ts := alarmTargets(now, []loxone.AlarmEntry{{Active: true, TimeS: 7 * 3600, Modes: []int{9}}}, 80, nil)
 	if len(ts) != 1 || ts[0].At.Format("02. 15:04") != "28. 07:00" {
 		t.Fatal(plansText(ts))
 	}
@@ -96,7 +96,7 @@ func drive(s *sim, es []loxone.AlarmEntry, end time.Time, marks ...time.Time) ma
 	out := map[string]float64{}
 	for s.now.Before(end) {
 		t0 := s.now
-		s.in.Targets = alarmTargets(s.now, es, 80)
+		s.in.Targets = alarmTargets(s.now, es, 80, nil)
 		s.in.TargetNone = len(s.in.Targets) == 0
 		if tg := s.run(0, 10*time.Second); tg.Charge {
 			if out["start"] == 0 {
@@ -157,7 +157,7 @@ func TestTargetsBothInTime(t *testing.T) {
 func TestPickTarget(t *testing.T) {
 	r := testReg()
 	in := regInput{Now: at(29, 18, 0), CarSoC: 32, CarSoCValid: true}
-	in.Targets = alarmTargets(in.Now, fixOnce(in.Now, nil, rac16), 80)
+	in.Targets = alarmTargets(in.Now, fixOnce(in.Now, nil, rac16), 80, nil)
 	p, st := r.pickTarget(in)
 	if p.SoC != 50 || !p.At.Equal(at(30, 8, 0)) || st.Format("15:04")[:4] != "05:5" {
 		t.Fatalf("%+v Start %v", p, st)
@@ -234,5 +234,82 @@ func TestEngineOnceAlarm(t *testing.T) {
 	}
 	if es := loadAlarm(p.State); es[3].OnceAt != at(30, 8, 0).Unix() {
 		t.Fatalf("Zeitpunkt nicht gespeichert: %+v", es)
+	}
+}
+
+// Freier Tag: der Miniserver meldet den Eintrag mit Betriebsart als naechsten.
+func TestAlarmTargetsSpecialDay(t *testing.T) {
+	es := append([]loxone.AlarmEntry{}, rac16...)
+	es[3].Modes = []int{2} // Wecker 50: Freier Tag/Schulferien
+	secs := func(tm time.Time) float64 {
+		return tm.Sub(time.Date(2009, 1, 1, 0, 0, 0, 0, tm.Location())).Seconds()
+	}
+	plan := func(now time.Time, id string, next time.Time) string {
+		n, ok := resolveNext(es, id, secs(next), time.Local)
+		if !ok {
+			t.Fatalf("nicht auswertbar: %s %v", id, next)
+		}
+		return plansText(alarmTargets(now, es, 80, &n))
+	}
+	// Normaler Tag: nur Pendeln
+	if got := plan(at(29, 18, 0), "2", at(30, 7, 30)); !strings.HasPrefix(got, "30. 07:30 30, 31. 07:30 30") {
+		t.Fatal(got)
+	}
+	// Freier Tag morgen: 07:30 faellt weg, 08:00 gilt
+	if got := plan(at(29, 18, 0), "4", at(30, 8, 0)); !strings.HasPrefix(got, "30. 08:00 50, 31. 07:30 30") {
+		t.Fatal(got)
+	}
+	// Weitere Eintraege derselben Betriebsart gelten am selben Tag mit
+	es = append(es, loxone.AlarmEntry{ID: "6", Name: "Ausflug 80", Active: true, TimeS: 11 * 3600, Modes: []int{2, 8}},
+		loxone.AlarmEntry{ID: "7", Name: "Spaet 40", Active: true, TimeS: 12 * 3600, Modes: []int{5}})
+	if got := plan(at(29, 18, 0), "4", at(30, 8, 0)); !strings.HasPrefix(got, "30. 08:00 50, 30. 11:00 80, 31. 07:30 30") {
+		t.Fatal(got)
+	}
+	// Abgelaufene Meldung zaehlt nicht mehr
+	if got := plan(at(30, 8, 0), "4", at(30, 8, 0)); !strings.HasPrefix(got, "30. 12:00 40, 31. 07:30 30") {
+		t.Fatal(got)
+	}
+	// Unbekannter Eintrag oder unpassende Uhrzeit: nicht benutzen
+	for id, s := range map[string]float64{"99": secs(at(30, 8, 0)), "4": secs(at(30, 8, 10)), "2": -1} {
+		if n, ok := resolveNext(es, id, s, time.Local); ok {
+			t.Errorf("%s: %+v", id, n)
+		}
+	}
+	// Ortszeit oder UTC ab 2009
+	loc, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Skip(err)
+	}
+	want := time.Date(2026, 12, 30, 8, 0, 0, 0, loc)
+	epoch := time.Date(2009, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, s := range []float64{want.Sub(epoch).Seconds(), want.Sub(epoch).Seconds() + 3600} {
+		if n, ok := resolveNext(es, "4", s, loc); !ok || !n.At.Equal(want) {
+			t.Errorf("%.0f: %+v %v", s, n, ok)
+		}
+	}
+}
+
+func TestEngineAlarmNext(t *testing.T) {
+	e, _ := testEngine(t)
+	e.cfg.Loxone.AlarmEnabled = true
+	es := append([]loxone.AlarmEntry{}, rac16...)
+	es[3].Modes = []int{2}
+	e.setAlarmEntries(at(29, 18, 0), es)
+	step := func(now time.Time) (string, string) {
+		e.mu.Lock()
+		ev, _ := e.regulateLocked(now)
+		e.mu.Unlock()
+		return e.stateValues()["target_label"], strings.Join(ev, "\n")
+	}
+	if l, _ := step(at(29, 18, 0)); l != "Ziel 30% 07:30" {
+		t.Fatal(l)
+	}
+	e.SetAlarmNext("4", at(30, 8, 0).Sub(time.Date(2009, 1, 1, 0, 0, 0, 0, time.Local)).Seconds())
+	l, ev := step(at(29, 18, 1))
+	if l != "Ziel 50% 08:00" || !strings.Contains(ev, "laut Miniserver: 30.12. 08:00, Wecker 50 (Freier Tag)") {
+		t.Fatal(l, ev)
+	}
+	if _, ev = step(at(29, 18, 2)); strings.Contains(ev, "Weckzeit") {
+		t.Fatal("nur bei Aenderung protokollieren: ", ev)
 	}
 }
