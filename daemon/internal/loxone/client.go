@@ -32,6 +32,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,7 +53,10 @@ type Options struct {
 	Status func(connected bool, text string)
 	// Entries liefert die Eintraege des Weckers bei jeder Aenderung.
 	Entries func([]AlarmEntry)
-	Logf    func(format string, args ...any)
+	// Raw liefert den Rohtext der Eintraege nach jedem Verbinden und bei
+	// Aenderung, dazu die Namen der Betriebsmodi (fuer das Protokoll).
+	Raw  func(entryList, modes string)
+	Logf func(format string, args ...any)
 }
 
 // AlarmEntry ist ein Eintrag des Wecker-Bausteins.
@@ -219,6 +223,7 @@ func session(ctx context.Context, o Options) error {
 	o.Status(true, "verbunden, Wecker „"+o.AlarmName+"“")
 	o.Logf("Miniserver verbunden, Wecker %q gefunden", o.AlarmName)
 
+	modes, lastRaw := operatingModes(raw), ""
 	keep := time.NewTicker(60 * time.Second)
 	defer keep.Stop()
 	for {
@@ -237,6 +242,10 @@ func session(ctx context.Context, o Options) error {
 			for _, ev := range parseTextEvents(tbl) {
 				if ev.uuid != stateUUID {
 					continue
+				}
+				if o.Raw != nil && ev.text != lastRaw {
+					lastRaw = ev.text
+					o.Raw(ev.text, modes)
 				}
 				entries, err := ParseEntryList(ev.text)
 				if err != nil {
@@ -636,6 +645,29 @@ func findAlarm(raw []byte, name string) (string, error) {
 		return "", fmt.Errorf("kein Wecker für diesen Benutzer sichtbar (Rechte?)")
 	}
 	return "", fmt.Errorf("Wecker „%s“ nicht gefunden (sichtbar: %s)", name, strings.Join(found, ", "))
+}
+
+// operatingModes: Betriebsmodi der Strukturdatei ausser den Wochentagen
+// (3 bis 9) als Text, z. B. "0 Feiertag, 1 Urlaub".
+func operatingModes(raw []byte) string {
+	var s struct {
+		Modes map[string]any `json:"operatingModes"`
+	}
+	if json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	var ids []int
+	for k := range s.Modes {
+		if n, err := strconv.Atoi(k); err == nil && (n < 3 || n > 9) {
+			ids = append(ids, n)
+		}
+	}
+	sort.Ints(ids)
+	var parts []string
+	for _, n := range ids {
+		parts = append(parts, fmt.Sprintf("%d %v", n, s.Modes[strconv.Itoa(n)]))
+	}
+	return strings.Join(parts, ", ")
 }
 
 type textEvent struct {

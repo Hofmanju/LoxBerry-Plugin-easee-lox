@@ -561,6 +561,17 @@ func (e *Engine) SetAlarmEntries(entries []loxone.AlarmEntry) {
 	e.setAlarmEntries(time.Now(), entries)
 }
 
+// LogAlarmRaw protokolliert, was der Miniserver geschickt hat.
+func (e *Engine) LogAlarmRaw(entryList, modes string) {
+	if r := []rune(entryList); len(r) > 3000 {
+		entryList = string(r[:3000]) + " …"
+	}
+	if modes != "" {
+		modes = " (Betriebsmodi: " + modes + ")"
+	}
+	e.decision("Loxone-Wecker, Rohdaten: " + strings.Join(strings.Fields(entryList), " ") + modes)
+}
+
 func (e *Engine) setAlarmEntries(now time.Time, entries []loxone.AlarmEntry) {
 	e.mu.Lock()
 	entries = fixOnce(now, e.alarmEntries, entries)

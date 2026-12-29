@@ -2,6 +2,7 @@
 
 Neueste zuerst.
 
+- **0.3.36** (2026-12-29, Vorabversion): Protokoll zeigt nach jedem Verbinden mit dem Miniserver die Weckereinträge als Rohdaten
 - **0.3.35** (2026-12-29, Vorabversion): Zielladung mit mehreren Weckern
   - Einmalige Loxone-Wecker (ohne Wochentag) zählen als Ladeziel, zum nächsten Auftreten der Uhrzeit; danach nicht noch einmal
   - Mehrere Ziele an einem Tag werden so eingeplant, dass jedes rechtzeitig erreicht wird (vorher nur das höchste)

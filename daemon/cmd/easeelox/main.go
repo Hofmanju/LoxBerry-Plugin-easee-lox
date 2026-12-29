@@ -135,6 +135,7 @@ func main() {
 				TokenFile: filepath.Join(dir, "loxone_token.json"),
 				Status:    eng.SetAlarmStatus,
 				Entries:   eng.SetAlarmEntries,
+				Raw:       eng.LogAlarmRaw,
 				Logf:      log.Printf,
 			})
 		}
