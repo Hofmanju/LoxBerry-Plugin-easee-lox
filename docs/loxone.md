@@ -33,7 +33,7 @@ Typische Auswahl für den Wallbox-Baustein und die Visualisierung:
 | `easeelox_state_car_connected` | Wallbox-Baustein Eingang „Fahrzeug verbunden“ |
 | `easeelox_state_power_kw` | Wallbox-Baustein Ladeleistung, Energiemanager |
 | `easeelox_state_total_kwh` | Zählerstand |
-| `easeelox_state_target_kw` | Wallbox-Baustein Modus-Wert PV (nie unter der 3-phasigen Mindestleistung, siehe unten) |
+| `easeelox_state_target_kw` | nur bei Bedarf: Wallbox-Baustein Modus-Wert PV (nie unter der 3-phasigen Mindestleistung, siehe unten) |
 | `easeelox_state_release_kw` | nur zur Anzeige: Leistung, die der Regler gerade freigibt (0 in einer Pause) |
 | `easeelox_state_warning` (Text) | `-` oder der Grund, warum das Fahrzeug nicht lädt, z. B. für eine Benachrichtigung |
 | `easeelox_state_mode` | aktiver Modus (Rückmeldung) |
@@ -63,7 +63,7 @@ Loxone sendet einen Ausgangsbefehl nur bei Wertänderung.
 | Ausgang Laden erlaubt | → `retain easeelox/set/allow 1/0` (Stopp-Knopf und App-Pause wirken in jedem Modus) |
 | Eingang Fahrzeug verbunden | ← `easeelox_state_car_connected` |
 | Eingang Leistung | ← `easeelox_state_power_kw` |
-| Eingang Modus-Wert PV | ← `easeelox_state_target_kw` |
+| Eingang Modus-Wert PV | offen lassen; nur wenn dort ein Wert angeschlossen sein soll: ← `easeelox_state_target_kw` |
 | Eingang SoC | ← Fahrzeug-SoC (falls vorhanden; zusätzlich an `in/car_soc` senden) |
 
 **Warum `target_kw` in einer Pause nicht 0 ist:** Liegt der Modus-Wert unter
