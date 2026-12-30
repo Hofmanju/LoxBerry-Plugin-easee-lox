@@ -24,14 +24,15 @@ import (
 const (
 	energySaveEvery  = time.Minute
 	energyKeepDays   = 800
-	energyFresh      = 2 * time.Minute // Zaehlerwert gilt als "jetzt"
-	energyMaxGap     = 500.0           // kWh; mehr Sprung = anderer Zaehler
-	energySeedAfter  = time.Minute     // erste Werte der Box abwarten
+	energyHistKeep   = 6 * time.Hour // so alt darf ein Zaehlerwert sein
+	energyMaxGap     = 500.0         // kWh; mehr Sprung = anderer Zaehler
+	energySeedAfter  = time.Minute   // erste Werte der Box abwarten
 	energyHistoryTry = 6 * time.Hour
 	dayFormat        = "2006-01-02"
 )
 
 type energyFile struct {
+	Version  int                `json:"version"`
 	Charger  string             `json:"charger"`
 	Since    time.Time          `json:"since"`     // Beginn der eigenen Zaehlung
 	History  bool               `json:"history"`   // Tage davor aus der Cloud geholt
@@ -75,8 +76,10 @@ func loadEnergy(statePath, charger string, now time.Time) energyFile {
 	if f.Days == nil {
 		f.Days = map[string]float64{}
 	}
-	if f.Charger != charger { // andere Wallbox: neuer Zaehlerstand
-		f.Charger, f.MeterKWh = charger, 0
+	// Andere Wallbox: neuer Zaehlerstand. 0.3.40 (ohne Version) hat evtl. an
+	// einem veralteten Wert begonnen.
+	if f.Charger != charger || f.Version < 1 {
+		f.Charger, f.MeterKWh, f.Version = charger, 0, 1
 	}
 	return f
 }
@@ -108,6 +111,10 @@ func (e *Engine) energyTickLocked(now time.Time, kwh float64) {
 		if f.MeterKWh > 0 {
 			f.MeterKWh += kwh
 		}
+		e.energyHist = append(e.energyHist, energyStep{now, kwh})
+		for len(e.energyHist) > 0 && now.Sub(e.energyHist[0].at) > energyHistKeep {
+			e.energyHist = e.energyHist[1:]
+		}
 		e.energyDirty = true
 	}
 	// Beim ersten Start laeuft evtl. schon eine Ladung: bisherigen Stand
@@ -123,34 +130,55 @@ func (e *Engine) energyTickLocked(now time.Time, kwh float64) {
 	e.saveEnergyLocked(now, false)
 }
 
+// energyStep: im Takt gezaehlte Energie, fuer Zaehlerwerte mit alter Messzeit.
+type energyStep struct {
+	at  time.Time
+	kwh float64
+}
+
 // energyMeterLocked gleicht mit dem Gesamtzaehler der Wallbox ab. at ist die
-// Messzeit; beim Verbinden schickt die Cloud den letzten, evtl. alten Wert.
+// Messzeit laut Easee: Beim Verbinden schickt die Cloud den letzten Wert, der
+// bis zu einer Stunde alt ist. Was seit der Messung selbst gezaehlt wurde,
+// kommt dazu.
 func (e *Engine) energyMeterLocked(now, at time.Time, total float64) {
 	f := &e.energy
 	if total <= 0 {
 		return
 	}
-	fresh := now.Sub(at) < energyFresh
-	diff := total - f.MeterKWh
+	if at.After(now) {
+		at = now
+	}
+	var since float64
+	for _, s := range e.energyHist {
+		if s.at.After(at) {
+			since += s.kwh
+		}
+	}
+	// Vor dem Start gemessen (oder Messzeit unbekannt): Der Stand jetzt kann
+	// auch hoeher sein, deshalb dann nur nach oben abgleichen.
+	exact := !at.Before(e.energyStart) && now.Sub(at) < energyHistKeep
+	if !exact && now.Sub(e.energyStart) >= energyHistKeep {
+		return
+	}
+	meter := total + since
+	diff := meter - f.MeterKWh
 	switch {
 	case f.MeterKWh == 0 || math.Abs(diff) > energyMaxGap:
-		if !fresh {
-			return // sonst wuerde Energie seit der Messung doppelt zaehlen
+		if !exact {
+			return
 		}
-		f.MeterKWh = total
 	case diff > 0:
 		day := now
-		if !at.IsZero() && at.Before(now) && at.After(f.Since) {
+		if at.After(f.Since) {
 			day = at
 		}
 		f.add(day, diff)
-		f.MeterKWh = total
-	case diff < 0 && fresh:
+	case diff < 0 && exact:
 		f.add(now, diff)
-		f.MeterKWh = total
 	default:
 		return
 	}
+	f.MeterKWh = meter
 	e.energyDirty = true
 }
 

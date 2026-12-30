@@ -54,33 +54,50 @@ func TestEnergyMidnightAndMeter(t *testing.T) {
 	near(t, "30.", e.energy.Days["2026-12-30"], 1)
 	near(t, "31.", e.energy.Days["2026-12-31"], 2)
 
+	e.energyHist, e.energyStart = nil, clock("2026-12-31 07:00")
+	e.energyMeterLocked(clock("2026-12-31 07:01"), clock("2026-12-31 06:30"), 1000) // vor dem Start gemessen: kein Anker
+	near(t, "kein Anker", e.energy.MeterKWh, 0)
+	e.energyMeterLocked(clock("2026-12-31 07:01"), time.Time{}, 1000) // ohne Messzeit
+	near(t, "ohne Messzeit", e.energy.MeterKWh, 0)
+	e.energyMeterLocked(clock("2026-12-31 07:10"), clock("2026-12-31 07:10"), 1000)
+	e.energyTickLocked(clock("2026-12-31 07:30"), 3)
+	e.energyTickLocked(clock("2026-12-31 07:50"), 5)
 	now := clock("2026-12-31 08:00")
-	e.energyMeterLocked(now, now.Add(-time.Hour), 1000) // alt: noch kein Anker
-	near(t, "Anker", e.energy.MeterKWh, 0)
-	e.energyMeterLocked(now, now, 1000)
-	e.energyTickLocked(now, 3)
-	e.energyMeterLocked(now, now.Add(-time.Hour), 1001) // alt und kleiner: nichts
-	near(t, "31. alt", e.energy.Days["2026-12-31"], 5)
-	e.energyMeterLocked(now, now, 1002.8) // frisch: Abgleich nach unten
-	near(t, "31. runter", e.energy.Days["2026-12-31"], 4.8)
-	e.energyMeterLocked(now, clock("2026-12-30 20:00"), 1007.8) // Luecke, gestern gemessen
-	near(t, "30. Luecke", e.energy.Days["2026-12-30"], 6)
+	e.energyMeterLocked(now, clock("2026-12-31 07:10"), 1000) // neu verbunden, alter Wert: nichts
+	near(t, "31. wiederholt", e.energy.Days["2026-12-31"], 10)
+	e.energyMeterLocked(now, clock("2026-12-31 07:40"), 1002.8) // 0,2 zu viel gezaehlt
+	near(t, "31. runter", e.energy.Days["2026-12-31"], 9.8)
+	near(t, "Stand", e.energy.MeterKWh, 1007.8)
 	e.energyMeterLocked(now, now, 12) // andere Box
-	near(t, "31. Tausch", e.energy.Days["2026-12-31"], 4.8)
+	near(t, "31. Tausch", e.energy.Days["2026-12-31"], 9.8)
 	near(t, "neuer Anker", e.energy.MeterKWh, 12)
+}
+
+// Erster Start mitten in der Ladung: der alte Zaehlerwert aus der Cloud darf
+// die uebernommene Ladung nicht doppelt zaehlen.
+func TestEnergyStaleMeterAtStart(t *testing.T) {
+	e, _ := energyEngine(t, clock("2026-12-30 15:00"))
+	e.energyStart = clock("2026-12-30 15:00")
+	e.energy.Days["2026-12-30"] = 0.73 // uebernommen
+	e.energyMeterLocked(clock("2026-12-30 15:01"), clock("2026-12-30 14:30"), 11658.16)
+	e.energyTickLocked(clock("2026-12-30 15:20"), 1)
+	e.energyMeterLocked(clock("2026-12-30 15:30"), clock("2026-12-30 15:30"), 11659.89)
+	near(t, "Tag", e.energy.Days["2026-12-30"], 1.73)
+	near(t, "Stand", e.energy.MeterKWh, 11659.89)
 }
 
 // Neustart und Dienstpause: Werte bleiben, der Zaehler traegt nach.
 func TestEnergySurvivesRestart(t *testing.T) {
 	e, p := energyEngine(t, time.Now().Add(-48*time.Hour))
-	now := time.Now()
+	now := time.Now().Add(time.Second)
 	e.energyMeterLocked(now, now, 500)
 	e.energyTickLocked(now, 4)
 	e.Close()
 	cfg := *e.cfg
 	e2 := New(&cfg, p)
 	near(t, "nach Neustart", e2.energyLiveLocked(now).Day, 4)
-	e2.energyMeterLocked(now, now, 507)
+	later := time.Now().Add(time.Second)
+	e2.energyMeterLocked(later, now.Add(-time.Hour), 507) // Messung aus der Pause
 	near(t, "nachgetragen", e2.energyLiveLocked(now).Day, 7)
 }
 

@@ -31,8 +31,9 @@ type Observation struct {
 	ChargerID string
 	ID        int
 	DataType  int
-	Value     string // immer als String weitergereicht, Interpretation liegt bei bridge.go
-	Timestamp time.Time
+	Value     string    // immer als String weitergereicht, Interpretation liegt bei bridge.go
+	Timestamp time.Time // Ankunft hier
+	Measured  time.Time // Messzeit laut Easee, Null = nicht mitgeschickt
 }
 
 // Hub haelt die Verbindung zu Easees SignalR-Hub aufrecht (Auto-Reconnect
@@ -141,6 +142,7 @@ func (r *receiver) CommandResponse(raw json.RawMessage)      {}
 type rawObservation struct {
 	ChargerID string          `json:"mid"`
 	ID        int             `json:"id"`
+	Timestamp json.RawMessage `json:"timestamp"`
 	DataType  int             `json:"dataType"`
 	Value     json.RawMessage `json:"value"`
 }
@@ -160,6 +162,7 @@ func (h *Hub) handleUpdate(raw json.RawMessage) {
 		DataType:  ro.DataType,
 		Value:     rawJSONToString(ro.Value),
 		Timestamp: time.Now(),
+		Measured:  parseTime(rawJSONToString(ro.Timestamp)),
 	})
 }
 

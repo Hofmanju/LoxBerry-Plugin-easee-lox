@@ -2,6 +2,9 @@
 
 Neueste zuerst.
 
+- **0.3.41** (2026-12-30, Vorabversion): Geladene Energie richtig abgleichen
+  - Der Gesamtzähler der Wallbox zählt jetzt zu seiner Messzeit. Vorher konnte „Heute“ nach einem Verbindungsabbruch oder Neustart während des Ladens bis zu einer Stunde lang falsch stehen
+  - Nur die Anzeige ist betroffen, am Regler ändert sich nichts
 - **0.3.40** (2026-12-30, Vorabversion): Dashboard überarbeitet
   - Geladene Energie heute, diese Woche, diesen Monat und dieses Jahr. Übersteht Neustart und Update; frühere Ladungen des Jahres kommen, wenn möglich, aus der Easee-Cloud
   - Fehler behoben: Der Link ohne Anmeldung führte auf „Fehler 404, /plugins/plugins/“, wenn die Oberfläche ohne `index.cgi` in der Adresse geöffnet war
