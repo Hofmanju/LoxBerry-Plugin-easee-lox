@@ -146,6 +146,12 @@ type LoxoneConfig struct {
 	Password    string `json:"password"`
 }
 
+// DashboardConfig: Live-Ansicht. Public gibt sie ohne Anmeldung frei; das
+// werten nur die Seiten in webfrontend aus, nicht der Dienst.
+type DashboardConfig struct {
+	Public bool `json:"public"`
+}
+
 type Config struct {
 	Easee    EaseeConfig    `json:"easee"`
 	Loxone   LoxoneConfig   `json:"loxone"`
@@ -153,6 +159,8 @@ type Config struct {
 	Sources  SourcesConfig  `json:"sources"`
 	Charging ChargingConfig `json:"charging"`
 	Control  ControlConfig  `json:"control"`
+
+	Dashboard DashboardConfig `json:"dashboard"`
 }
 
 // Defaults liefert eine vollstaendig mit Startwerten belegte Konfiguration.

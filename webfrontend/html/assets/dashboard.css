@@ -1,0 +1,77 @@
+/* Easee-Lox Dashboard im Aussehen des LoxBerry (Werte aus dessen
+   design-tokens.css). In der Plugin-Oberflaeche gelten die --lb-Variablen des
+   eingestellten Themes, als eigene Seite Hell/Dunkel wie am Geraet.
+   Bewusst ohne CSS-Grid und flex-gap, damit es auch auf alten Wand-Tablets
+   (Safari iOS 9) laeuft; Variablen nur mit festem Wert davor. */
+html.ed-page, .ed-page body { margin: 0; background: #f7f7f7; -webkit-text-size-adjust: 100%; }
+div.ed { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: 16px; color: #171717; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; text-shadow: none; text-align: left; }
+@supports (padding: max(0px)) {
+  .ed-page div.ed { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+}
+div.ed.embedded { max-width: none; padding: 0; color: var(--lb-text, #171717); font-family: var(--lb-font, system-ui, sans-serif); }
+.ed * { box-sizing: border-box; margin: 0; padding: 0; text-shadow: none; }
+.ed .ed-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.ed .ed-title { font-size: 20px; font-weight: 600; }
+.ed .ed-mode { display: inline-block; margin-left: 10px; padding: 2px 10px; border: 1px solid #6dac20; border-radius: 4px; font-size: 14px; font-weight: 500; vertical-align: 2px; white-space: nowrap; }
+.ed .ed-time { color: #737373; font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+.ed .ed-alert { display: none; margin-bottom: 12px; padding: 10px 14px; border: 1px solid #ca8a04; border-radius: 4px; font-size: 15px; }
+.ed .ed-alert.show { display: block; }
+.ed .ed-cols { display: flex; flex-wrap: wrap; margin: 0 -6px; }
+.ed .ed-col { width: 100%; padding: 0 6px; }
+.ed .ed-card, .ed .ed-tile > div { background: #fff; border: 1px solid #e5e5e5; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.ed .ed-card { padding: 16px; margin-bottom: 12px; }
+.ed .ed-k { color: #737373; font-size: 14px; }
+.ed .ed-s { color: #737373; font-size: 14px; margin-top: 4px; }
+.ed .ed-hero { font-size: 52px; line-height: 1.1; font-weight: 600; margin: 4px 0; white-space: nowrap; }
+.ed .ed-hero small, .ed .ed-v small { font-size: 55%; font-weight: 500; color: #737373; margin-left: 5px; }
+.ed .ed-big { font-size: 28px; line-height: 1.25; font-weight: 600; margin-top: 4px; }
+.ed .ed-line { font-size: 16px; margin-top: 4px; }
+.ed .ed-phase { display: flex; align-items: center; margin-top: 12px; }
+.ed .ed-phase .n { width: 30px; font-weight: 600; }
+.ed .ed-phase .a { width: 74px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ed .ed-phase .u { width: 62px; text-align: right; color: #737373; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ed .ed-track { position: relative; flex: 1; height: 10px; border-radius: 4px; background: #e5e5e5; }
+.ed .ed-bar { position: absolute; left: 0; top: 0; height: 10px; width: 0; border-radius: 0 4px 4px 0; background: #6dac20; transition: width .6s; }
+.ed .ed-tick { position: absolute; top: -4px; width: 2px; height: 18px; margin-left: -1px; background: #171717; display: none; }
+.ed .ed-tiles { display: flex; flex-wrap: wrap; margin: 0 -6px; }
+.ed .ed-tile { width: 50%; padding: 0 6px 12px; }
+.ed .ed-tile:last-child { width: 100%; }
+.ed .ed-tile > div { padding: 12px 14px; height: 100%; min-height: 98px; }
+.ed .ed-v { font-size: 25px; line-height: 1.25; font-weight: 600; margin-top: 2px; white-space: nowrap; }
+.ed .ed-sums { display: flex; flex-wrap: wrap; }
+.ed .ed-sum { width: 50%; padding-top: 10px; }
+.ed .ed-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #a3a3a3; }
+.ed .ed-dot.imp { background: #dc2626; }
+.ed .ed-dot.exp, .ed .ed-dot.wb { background: #6dac20; }
+.ed .ed-dot.bat { background: #0a4586; }
+.ed .ed-dot.pv { background: #ca8a04; }
+.ed .ed-note { display: none; color: #737373; font-size: 14px; padding: 0 2px; }
+.ed.stale .ed-cols, .ed.stale .ed-tiles, .ed.stale .ed-energy { opacity: .4; }
+.ed.embedded .ed-card, .ed.embedded .ed-tile > div { background: var(--lb-card-bg, #fff); border: var(--lb-card-border, 1px solid #e5e5e5); border-radius: var(--lb-radius, 4px); }
+.ed.embedded .ed-k, .ed.embedded .ed-s, .ed.embedded .ed-time, .ed.embedded small, .ed.embedded .ed-phase .u { color: var(--lb-text-muted, #737373); }
+.ed.embedded .ed-track { background: var(--lb-gray-200, #e5e5e5); }
+.ed.embedded .ed-tick { background: var(--lb-text, #171717); }
+.ed.embedded .ed-bar, .ed.embedded .ed-dot.wb, .ed.embedded .ed-dot.exp { background: var(--lb-primary, #6dac20); }
+@media (min-width: 720px) {
+  .ed .ed-col { width: 50%; display: flex; flex-direction: column; }
+  .ed .ed-col .ed-card { flex: 1 0 auto; }
+  .ed .ed-tile, .ed .ed-tile:last-child { width: 20%; }
+  .ed .ed-sum { width: 25%; }
+}
+/* In der Oberflaeche nehmen zwei Seitenleisten Platz weg. */
+@media (min-width: 720px) and (max-width: 1500px) {
+  .ed.embedded .ed-tile { width: 33.33%; }
+  .ed.embedded .ed-tile:nth-child(n+4) { width: 50%; }
+}
+@media (prefers-color-scheme: dark) {
+  html.ed-page, .ed-page body { background: #262626; }
+  .ed-page div.ed { color: #f5f5f5; }
+  .ed-page .ed-card, .ed-page .ed-tile > div { background: #3d3d3d; border-color: #525252; }
+  .ed-page .ed-k, .ed-page .ed-s, .ed-page .ed-time, .ed-page .ed-note, .ed-page .ed-hero small, .ed-page .ed-v small, .ed-page .ed-phase .u { color: #c4c4c4; }
+  .ed-page .ed-track { background: #5c5c5c; }
+  .ed-page .ed-tick { background: #f5f5f5; }
+  .ed-page .ed-bar, .ed-page .ed-dot.wb, .ed-page .ed-dot.exp { background: #7fc22a; }
+  .ed-page .ed-dot.imp { background: #f87171; }
+  .ed-page .ed-dot.bat { background: #6fb0f5; }
+  .ed-page .ed-dot.pv { background: #eab308; }
+}

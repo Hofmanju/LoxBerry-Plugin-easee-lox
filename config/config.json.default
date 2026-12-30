@@ -94,5 +94,8 @@
     "phase_switch_method": "circuit",
     "phase_auto": "dry",
     "start_boost_s": 180
+  },
+  "dashboard": {
+    "public": false
   }
 }

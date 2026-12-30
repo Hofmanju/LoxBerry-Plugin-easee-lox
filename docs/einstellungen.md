@@ -77,6 +77,12 @@ dort Vorrang; die Werte hier sind dann nur Startwerte.
 | `use_loxberry`, `ms_no` | true, 1 | Adresse und Zugang des Miniservers aus LoxBerry übernehmen |
 | `host`, `port`, `username`, `password` | –, 80 | sonst eigener Zugang (Benutzer braucht nur Sichtrecht auf den Wecker) |
 
+## `dashboard`
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `public` | false | [Dashboard](dashboard.md) auch ohne Anmeldung unter `/plugins/easeelox/` zeigen |
+
 ## Dateien auf dem LoxBerry
 
 | Datei | Zweck |
@@ -85,6 +91,8 @@ dort Vorrang; die Werte hier sind dann nur Startwerte.
 | `config/plugins/easeelox/secret.key` | Schlüssel für die Passwörter |
 | `config/plugins/easeelox/state.json` | zuletzt gesetzter Modus und Vorgaben |
 | `config/plugins/easeelox/alarm.json` | zuletzt gelesene Weckereinträge |
+| `config/plugins/easeelox/session.json` | Zähler der laufenden Ladung („Diese Ladung“, PV-Anteil), übersteht Neustart und Update |
+| `config/plugins/easeelox/energy.json` | Geladene Energie je Tag für das Dashboard, übersteht Neustart und Update |
 | `config/plugins/easeelox/loxone_token.json` | Token für den Miniserver |
 | `data/plugins/easeelox/decisions.log` | Entscheidungsprotokoll, 14 Tage |
 | `log/plugins/easeelox/easeelox.log` | Dienst-Log |

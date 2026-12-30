@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -93,7 +94,7 @@ func TestFindAlarm(t *testing.T) {
 	raw := []byte(`{"controls":{"a":{"name":"Wecker Licht","type":"AlarmClock","states":{"entryList":"11111111-0000-0000-0000000000000001"}},
 		"b":{"name":"Fahrzeug fertig um","type":"AlarmClock","states":{"entryList":"22222222-0000-0000-0000000000000002"}}}}`)
 	u, err := findAlarm(raw, "fahrzeug fertig um ")
-	if err != nil || u != "22222222-0000-0000-0000000000000002" {
+	if err != nil || u.entryList != "22222222-0000-0000-0000000000000002" {
 		t.Fatalf("%q %v", u, err)
 	}
 	if _, err := findAlarm(raw, "Gibt es nicht"); err == nil || !strings.Contains(err.Error(), "Wecker Licht") {
@@ -200,11 +201,15 @@ func (f *fakeMS) handler(w http.ResponseWriter, r *http.Request) {
 			f.mu.Unlock()
 			ok("authwithtoken", `{"validUntil":`+strconv.FormatInt(int64(time.Since(lxEpoch).Seconds())+30*86400, 10)+`,"tokenRights":4}`)
 		case cmd == "data/LoxAPP3.json":
-			send(0, []byte(`{"controls":{"x":{"name":"Fahrzeug fertig um","type":"AlarmClock","states":{"entryList":"`+f.stateID+`"}}}}`), true)
+			send(0, []byte(`{"operatingModes":{"0":"Feiertag","3":"Montag","1":"Urlaub"},"controls":{"x":{"name":"Fahrzeug fertig um","type":"AlarmClock","states":{"entryList":"`+f.stateID+`","nextEntry":"`+nextEntryID+`","nextEntryTime":"`+nextTimeID+`"}}}}`), true)
 		case cmd == "jdev/sps/enablebinstatusupdate":
 			ok("dev/sps/enablebinstatusupdate", `"1"`)
 			send(3, textTable(textEvent{"0fffffff-0000-0000-0000000000000000", "egal"},
 				textEvent{f.stateID, `{"1":{"name":"Pendeln 30%","isActive":true,"alarmTime":27000,"modes":[3,4,5,6,7]}}`}), false)
+			tbl := append(encodeUUID(nextEntryID), binary.LittleEndian.AppendUint64(nil, math.Float64bits(1))...)
+			tbl = append(tbl, encodeUUID(nextTimeID)...)
+			tbl = binary.LittleEndian.AppendUint64(tbl, math.Float64bits(567761400))
+			send(2, tbl, false)
 		case cmd == "keepalive":
 			send(6, nil, false)
 		default:
@@ -212,6 +217,11 @@ func (f *fakeMS) handler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
+const (
+	nextEntryID = "1f6fd9dc-01cf-6e18-ffff0d3f4ab290a1"
+	nextTimeID  = "1f6fd9dc-01cf-6e18-ffff0d3f4ab290a2"
+)
 
 func TestSessionAgainstFakeMiniserver(t *testing.T) {
 	priv, _ := rsa.GenerateKey(rand.Reader, 1024)
@@ -224,12 +234,29 @@ func TestSessionAgainstFakeMiniserver(t *testing.T) {
 
 	run := func() []AlarmEntry {
 		got := make(chan []AlarmEntry, 1)
+		var rawText, rawModes string
+		next := make(chan string, 4)
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		go Run(ctx, Options{Host: host, Port: p, User: f.user, Password: f.pw, AlarmName: "Fahrzeug fertig um",
-			TokenFile: tokenFile, Entries: func(e []AlarmEntry) { got <- e }, Logf: t.Logf})
+			TokenFile: tokenFile, Entries: func(e []AlarmEntry) { got <- e }, Logf: t.Logf,
+			Raw:  func(l, m string) { rawText, rawModes = l, m },
+			Next: func(id string, s float64) { next <- fmt.Sprintf("%s %.0f", id, s) }})
+		defer func() {
+			select {
+			case n := <-next:
+				if n != "1 567761400" {
+					t.Errorf("naechster Eintrag: %q", n)
+				}
+			case <-time.After(5 * time.Second):
+				t.Error("kein naechster Eintrag")
+			}
+		}()
 		select {
 		case e := <-got:
+			if !strings.Contains(rawText, `"modes":[3,4,5,6,7]`) || rawModes != "0 Feiertag, 1 Urlaub" {
+				t.Fatalf("Rohdaten: %q %q", rawText, rawModes)
+			}
 			return e
 		case <-time.After(5 * time.Second):
 			t.Fatal("keine Wecker-Eintraege erhalten")

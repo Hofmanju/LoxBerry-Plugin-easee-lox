@@ -2,6 +2,31 @@
 
 Neueste zuerst.
 
+- **0.3.40** (2026-12-30, Vorabversion): Dashboard überarbeitet
+  - Geladene Energie heute, diese Woche, diesen Monat und dieses Jahr. Übersteht Neustart und Update; frühere Ladungen des Jahres kommen, wenn möglich, aus der Easee-Cloud
+  - Fehler behoben: Der Link ohne Anmeldung führte auf „Fehler 404, /plugins/plugins/“, wenn die Oberfläche ohne `index.cgi` in der Adresse geöffnet war
+  - Home-Bildschirm am iPhone: Die Seite mit Anmeldung meldet sich nicht mehr als Web-App, weil iOS dort das Passwort nicht abfragt. Hinweis dazu in der Oberfläche
+  - Aussehen wie der LoxBerry, hell und dunkel; Menü am Handy wieder in einer Zeile; Hilfe-Knopf führt zur Dokumentation
+  - Hinweise: Zugriff von unterwegs nur über VPN
+  - Am Regler ändert sich nichts
+- **0.3.39** (2026-12-30, Vorabversion): Dashboard mit den wichtigsten Livewerten
+  - Ladeleistung, Strom und Spannung je Phase, Regelung mit Begründung, voraussichtlicher Start der Zielladung, Netz, Überschuss, Hausspeicher, Fahrzeug
+  - In der Oberfläche (Seite „Dashboard“), als eigene Seite mit Anmeldung und auf Wunsch ohne Anmeldung (Standard: aus). Nur Anzeige
+  - Am Regler ändert sich nichts
+- **0.3.38** (2026-12-30, Vorabversion): Ruhigere Regelung mit der Empfehlung des Energiemanagers
+  - Ladestrom sinkt erst, wenn die Empfehlung 20 s lang kleiner bleibt; echter Bezug über dem Spielraum senkt weiter sofort ab
+  - Nach einer Pause erst wieder Start, wenn die Empfehlung 2 min ohne Einbruch reicht
+- **0.3.37** (2026-12-30, Vorabversion): „Diese Ladung“ und PV-Anteil überstehen Neustart und Plugin-Update
+  - Die Zähler der laufenden Ladung werden jede Minute und beim Beenden in `session.json` gesichert und nach dem Neustart übernommen, solange das Auto angesteckt bleibt
+  - Ab- und Anstecken während der Dienst nicht läuft, bemerkt das Plugin nicht; die Datei gilt deshalb höchstens 12 Stunden
+- **0.3.36** (2026-12-29, Vorabversion): Weckereinträge mit Betriebsart (Feiertag, Urlaub, Freier Tag/Schulferien) zählen als Ladeziel
+  - Das Plugin liest vom Miniserver, welcher Eintrag als nächster weckt. Hängt er an einer dieser Betriebsarten, gelten an dem Tag nur die Einträge mit dieser Betriebsart, sonst die nach Wochentag
+  - Protokoll nennt die nächste Weckzeit laut Miniserver und nach jedem Verbinden die Weckereinträge als Rohdaten
+- **0.3.35** (2026-12-29, Vorabversion): Zielladung mit mehreren Weckern
+  - Einmalige Loxone-Wecker (ohne Wochentag) zählen als Ladeziel, zum nächsten Auftreten der Uhrzeit; danach nicht noch einmal
+  - Mehrere Ziele an einem Tag werden so eingeplant, dass jedes rechtzeitig erreicht wird (vorher nur das höchste)
+  - Ändert sich das Ziel während der Volladung (Wecker gelöscht oder verschoben), wird neu geplant
+  - Protokoll nennt bei Weckern „einmalig“ mit Datum, „täglich“ oder den Betriebsmodus ohne Wochentag
 - **0.3.34** (2026-12-28, Vorabversion): „Diese Ladung“ (`state/session_kwh`) springt nicht mehr auf 0, wenn Easee zwischendurch 0 meldet; ebenso bleibt der PV-Anteil erhalten. Beide zählen vom Anstecken bis zum nächsten Anstecken. Easee sendet Energiewerte nur selten (im Test 12 min lang keinen), deshalb rechnet das Plugin aus der Ladeleistung mit. Die Oberfläche zeigt die richtige Version
 - **0.3.33** (2026-12-28, Vorabversion): Robustere Überschussregelung
   - `state/target_kw` nie unter der 3-phasigen Mindestleistung (4,2 kW), auch in Pause: verhindert die gegenseitige Sperre mit dem Loxone-Wallbox-Baustein. Echter Reglerwert neu in `state/release_kw`

@@ -55,6 +55,7 @@ gleichzeitig mit der Easee-Cloud verbunden sein (Rate-Limit pro IP).
 - [Loxone einrichten](docs/loxone.md): virtuelle Ein- und Ausgänge, Wallbox-Baustein, Wecker, KNX-Taster
 - [MQTT-Topics](docs/mqtt.md): vollständige Liste aller Topics
 - [Einstellungen](docs/einstellungen.md): alle Werte der `config.json` mit Standardwerten
+- [Dashboard](docs/dashboard.md): Live-Ansicht, auf Wunsch ohne Anmeldung
 - [Fehlersuche](docs/fehlersuche.md): typische Probleme und Erfahrungen mit der Easee-Box
 - [Änderungen](CHANGELOG.md)
 

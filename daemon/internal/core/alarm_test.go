@@ -28,6 +28,16 @@ var weekProfile = []loxone.AlarmEntry{
 	{ID: "3", Name: "Fahrt 90%", Active: false, TimeS: 6 * 3600, Modes: []int{3, 4, 5, 6, 7, 8, 9}},
 }
 
+// nextAlarm: Ziel fuer die Anzeige ohne Fahrzeug-SoC.
+func nextAlarm(now time.Time, es []loxone.AlarmEntry, def int) (alarmPlan, bool) {
+	ts := alarmTargets(now, es, def, nil)
+	if len(ts) == 0 {
+		return alarmPlan{}, false
+	}
+	p, _ := testReg().pickTarget(regInput{Now: now, Targets: ts})
+	return p, true
+}
+
 func TestNextAlarm(t *testing.T) {
 	loc := time.Local
 	// Fr 25.12.2026 06:00 -> Fr 07:30 30 %
@@ -60,8 +70,7 @@ func TestNextAlarm(t *testing.T) {
 func TestRegTargetFromAlarm(t *testing.T) {
 	s := newSim(t, config.ModeTarget)
 	s.now = time.Date(2026, 12, 25, 20, 0, 0, 0, time.Local) // Fr abends
-	p, _ := nextAlarm(s.now, weekProfile, 80)
-	s.in.TargetSoC, s.in.TargetAt, s.in.CarSoC, s.in.CarSoCValid = p.SoC, p.At, 20, true
+	s.in.Targets, s.in.CarSoC, s.in.CarSoCValid = alarmTargets(s.now, weekProfile, 80, nil), 20, true
 	// 20 -> 50 % = 23,1 kWh / 8,94 kW = 2,6 h + 30 min: Start ca. 05:24 fuer Sa 08:30
 	if tg := s.run(0, time.Minute); tg.Charge || !strings.Contains(tg.Reason, "50 % bis 08:30, Netz ab 05:") {
 		t.Fatalf("vor dem Start nur PV: %+v", tg)
@@ -79,7 +88,7 @@ func TestRegTargetFromAlarm(t *testing.T) {
 }
 
 func TestModesText(t *testing.T) {
-	for want, m := range map[string][]int{"Mo-Fr": {3, 4, 5, 6, 7}, "Sa,So": {8, 9}, "Mo,Mi": {3, 5}, "ohne Tage": {1}, "Mo-So": {3, 4, 5, 6, 7, 8, 9}} {
+	for want, m := range map[string][]int{"Mo-Fr": {3, 4, 5, 6, 7}, "Sa,So": {8, 9}, "Mo,Mi": {3, 5}, "Urlaub": {1}, "Mi,Freier Tag": {5, 2}, "Betriebsart 12": {12}, "Mo-So": {3, 4, 5, 6, 7, 8, 9}} {
 		if got := modesText(m); got != want {
 			t.Errorf("%v: %q, erwartet %q", m, got, want)
 		}

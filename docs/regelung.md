@@ -61,6 +61,16 @@ Unabhängig vom Modus gilt:
 | `loxone` | Loxone schickt den fertigen Überschuss auf `in/surplus_w` |
 | `recommend` | Empfehlung des Loxone-Energiemanagers (`in/recommend_kw`) plus Spielraum (`tolerance_w`), begrenzt durch die eigene Netzmessung. Hausspeicher-Vorrang macht dann Loxone |
 
+### Ruhige Regelung mit der Quelle `recommend`
+
+- Sinkt die Empfehlung, sinkt der Ladestrom erst, wenn sie 20 s lang kleiner
+  bleibt. Kurze Sprünge des Energiemanagers ändern den Strom also nicht.
+- Echter Bezug (Netz plus Hausspeicher-Entladung) über dem Spielraum senkt
+  sofort ab. Während der 20 s kann der Hausspeicher deshalb höchstens den
+  Spielraum (200 W, mit Zuschuss 700 W) beisteuern.
+- Nach einer Pause startet die Ladung erst wieder, wenn die Empfehlung 2 min
+  ohne Einbruch reicht (oder `start_delay_s`, wenn das länger ist).
+
 ### Hausspeicher (Quelle `grid`)
 
 - Netzleistung nach Umrechnung: Bezug positiv, Einspeisung negativ.
@@ -150,10 +160,23 @@ Modus 2 (Mindeststrom).
   Eintrag des Wecker-Bausteins `loxone.alarm_name` ist ein Ladeziel. Uhrzeit
   und Wochentage kommen aus dem Eintrag, das Ziel aus dem Namen:
   „Pendeln 30“, „Pendeln 30%“, „Fahrt Max“ (= 100 %). Ohne Zahl gilt
-  `default_target_soc` bzw. der zuletzt gesetzte Ziel-SoC. Haben mehrere
-  Einträge denselben Tag, gilt das höchste Ziel. Ohne aktiven Eintrag lädt
-  Zielladung nur mit PV. Feiertags-/Urlaubsmodi des Weckers wertet das Plugin
-  nicht aus.
+  `default_target_soc` bzw. der zuletzt gesetzte Ziel-SoC. Einträge ohne
+  Wochentag gelten einmalig, zum nächsten Auftreten der Uhrzeit. Ohne aktiven
+  Eintrag lädt Zielladung nur mit PV.
+- **Einträge mit Betriebsart** (Feiertag, Urlaub, Freier Tag/Schulferien):
+  Das Plugin liest vom Miniserver, welcher Eintrag als nächster weckt. Hängt
+  er an einer dieser Betriebsarten, gelten an dem Tag nur die Einträge mit
+  derselben Betriebsart, nicht die nach Wochentag. Bekannt ist das nur, soweit
+  der Miniserver es im Voraus weiß: Wird die Betriebsart erst nachts per Logik
+  eingeschaltet, plant das Plugin ab dann um.
+- **Mehrere Einträge an einem Tag:** Für jedes noch offene Ziel wird der
+  späteste Start errechnet, der früheste davon gilt. Beispiel: 07:30 Uhr 30 %
+  und 08:00 Uhr 50 %, Fahrzeug bei 32 %: geplant wird für 50 % um 08:00 Uhr.
+  Beginnt das nächste Ziel höchstens 30 min nach dem letzten, lädt das
+  Fahrzeug ohne Pause weiter. Ziele späterer Tage zählen, sobald ihr Start
+  fällig ist. Die Anzeige (`state/target_label` usw.) nennt das Ziel, nach dem
+  gerade geplant wird; sind alle erreicht, das höchste des nächsten Tages mit
+  Zielen.
 - **Ohne Wecker:** `set/target_soc` und `set/target_time` (Stunden wie `7,5`
   oder `07:30`).
 

@@ -328,9 +328,17 @@ func TestEngineRecommend(t *testing.T) {
 	// Netzbezug 1000 W: Sicherung senkt sofort ab
 	e.sourceHandler(&e.grid, s.GridPower)(nil, fakeMsg{"smartmeter/grid", "1000"})
 	e.tick(time.Now())
-	if e.surplusNow != 4700 {
-		t.Fatalf("Netzbezug: %v", e.surplusNow)
+	if e.surplusNow != 4700 || !e.recGuard {
+		t.Fatalf("Netzbezug: %v, guard %v", e.surplusNow, e.recGuard)
 	}
+	// 500 W Bezug liegt im Spielraum (700): begrenzt, aber nicht sofort
+	e.sourceHandler(&e.grid, s.GridPower)(nil, fakeMsg{"smartmeter/grid", "500"})
+	e.tick(time.Now())
+	if e.surplusNow != 5200 || e.recGuard {
+		t.Fatalf("Bezug im Spielraum: %v, guard %v", e.surplusNow, e.recGuard)
+	}
+	e.sourceHandler(&e.grid, s.GridPower)(nil, fakeMsg{"smartmeter/grid", "1000"})
+	e.tick(time.Now())
 	// Empfehlung alt (Loxone sendet nur bei Aenderung): gilt weiter, solange Netz frisch
 	e.loxRec.t = time.Now().Add(-time.Hour)
 	e.tick(time.Now())

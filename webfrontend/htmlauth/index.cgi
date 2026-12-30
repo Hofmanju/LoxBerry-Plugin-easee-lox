@@ -11,7 +11,7 @@ use warnings;
 my $cgi = CGI->new;
 # lbheader() sendet den HTTP-Header selbst; $htmlhead landet im <head>.
 our $htmlhead = '<link rel="icon" type="image/x-icon" href="favicon.ico">';
-LoxBerry::Web::lbheader("Easee-Lox");
+LoxBerry::Web::lbheader("Easee-Lox", "https://github.com/Hofmanju/LoxBerry-Plugin-easee-lox#dokumentation");
 print <<'HTML';
 <style>
 .el-app {
@@ -80,7 +80,7 @@ print <<'HTML';
   transition: transform .15s, background .15s;
 }
 .el-app .toggle[data-checked="true"] { background: var(--acc); border-color: var(--acc); }
-.el-app .toggle[data-checked="true"]::after { transform: translateX(16px); background: #000; }
+.el-app .toggle[data-checked="true"]::after { transform: translateX(16px); background: #fff; }
 .el-app .checkfield label { flex: 1; cursor: pointer; }
 
 .el-app .field { margin-bottom: 14px; }
@@ -90,9 +90,9 @@ print <<'HTML';
 .el-app .row .field { flex: 1; }
 .el-app .checkfield { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
 
-.el-app .btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: opacity .15s; }
+.el-app .btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border-radius: var(--lb-btn-radius, 4px); border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: opacity .15s; }
 .el-app .btn:hover { opacity: .85; }
-.el-app .btn-primary { background: var(--acc); color: #000; }
+.el-app .btn-primary { background: var(--lb-btn-primary-bg, var(--acc)); color: var(--lb-btn-primary-text, #fff); }
 .el-app .btn-secondary { background: var(--surf2); color: var(--txt); border: 1px solid var(--brd); }
 .el-app .btn-danger { background: var(--danger); color: #fff; }
 .el-app .btn-sm { padding: 6px 12px; font-size: 13px; }
@@ -153,7 +153,7 @@ print <<'HTML';
   .el-app .shell { flex-direction: column; min-height: 0; overflow: visible; border-radius: 0; border: none; }
   .el-app .sidebar { width: 100%; flex-direction: row; flex-shrink: 0; border-right: none; border-bottom: 1px solid var(--brd); }
   .el-app .sidebar-logo { display: none; }
-  .el-app .nav { flex-direction: row; padding: 0; overflow-x: auto; }
+  .el-app .nav { display: flex; min-width: 0; flex-direction: row; padding: 0; overflow-x: auto; }
   .el-app .nav-item { flex-direction: column; gap: 3px; padding: 10px 14px; font-size: 11px; white-space: nowrap; border-left: none; border-bottom: 3px solid transparent; min-height: 52px; justify-content: center; align-items: center; }
   .el-app .nav-item.active { border-left-color: transparent; border-bottom-color: var(--acc); }
   .el-app .main { padding: 16px; overflow-y: visible; display: block; }
@@ -181,6 +181,7 @@ print <<'HTML';
 .el-app .src-val.err { color: var(--danger); }
 .el-app .src-val.old { color: var(--warn); }
 .el-app input[type=range] { width: 100%; accent-color: var(--acc); }
+#page-dashboard a { overflow-wrap: anywhere; }
 .el-app .notice.ok { border-color: var(--acc); }
 .el-app .notice { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--brd); background: var(--surf2); font-size: 13px; margin-bottom: 16px; }
 .el-app .notice.warn { border-color: var(--warn); }
@@ -202,6 +203,7 @@ print <<'HTML';
   <div class="sidebar-logo">Easee-Lox<span>Wallbox-Regelung für Loxone</span></div>
   <nav class="nav">
     <div class="nav-item active" data-page="overview">Übersicht<span class="dirty-dot"></span></div>
+    <div class="nav-item" data-page="dashboard">Dashboard<span class="dirty-dot"></span></div>
     <div class="nav-item" data-page="account">Konto<span class="dirty-dot"></span></div>
     <div class="nav-item" data-page="sources">Quellen<span class="dirty-dot"></span></div>
     <div class="nav-item" data-page="control">Regelung<span class="dirty-dot"></span></div>
@@ -255,6 +257,21 @@ print <<'HTML';
       </div>
     </div>
 
+  </section>
+
+  <!-- ── Dashboard ─────────────────────────────────────────────── -->
+  <section id="page-dashboard" class="page">
+    <h2>Dashboard</h2>
+    <div id="dash-app" style="margin-bottom:16px"></div>
+    <div class="card">
+      <div class="card-title">Als eigene Seite (Handy, Tablet)</div>
+      <div class="field"><label>Mit LoxBerry-Anmeldung</label><a class="mono" id="dash-link-auth" target="_blank" rel="noopener" data-ajax="false"></a></div>
+      <div class="checkfield" style="margin-top:18px"><div class="toggle" id="dash-public" onclick="toggleDashPublic()"></div><label onclick="toggleDashPublic()">Zusätzlich ohne Anmeldung freigeben</label></div>
+      <div class="field" id="dash-public-field"><label>Ohne Anmeldung</label><a class="mono" id="dash-link-public" target="_blank" rel="noopener" data-ajax="false"></a></div>
+      <div class="hint">Wirkt sofort. Beide Seiten zeigen nur an, bedienen lässt sich dort nichts. Ohne Anmeldung sieht jeder im Heimnetz auch, ob das Fahrzeug da ist und bis wann es geladen sein soll.</div>
+      <div class="hint"><b>Home-Bildschirm am iPhone oder iPad:</b> Am einfachsten die Adresse ohne Anmeldung ablegen. Bei der Adresse mit Anmeldung beim Hinzufügen „Als Web-App öffnen“ ausschalten, denn iOS fragt das LoxBerry-Passwort nur in Safari ab.</div>
+      <div class="hint"><b>Unterwegs:</b> nur über VPN ins Heimnetz, dann gelten dieselben Adressen. Den LoxBerry nicht per Portfreigabe ins Internet stellen.</div>
+    </div>
   </section>
 
   <!-- ── Konto ─────────────────────────────────────────────────── -->
@@ -386,7 +403,7 @@ print <<'HTML';
       <div class="hint" style="margin-bottom:12px">Das Fahrzeug lädt mit PV-Überschuss und ab dem errechneten Zeitpunkt mit voller Leistung, damit es zur Uhrzeit den Ziel-SoC hat. Ziel und Uhrzeit wirken sofort (Loxone kann sie über set/target_soc und set/target_time vorgeben), die übrigen Werte nach „Speichern“. <span id="target-start-info"></span></div>
       <div class="checkfield"><div class="toggle" id="alarm_enabled" data-path="loxone.alarm_enabled" onclick="toggleCfg('alarm_enabled')"></div><label onclick="toggleCfg('alarm_enabled')">Ziel und Uhrzeit aus dem Loxone-Wecker lesen</label></div>
       <div id="alarm-fields">
-        <div class="hint" style="margin-bottom:12px">Jeder aktive Eintrag des Wecker-Bausteins ist ein Ladeziel: Uhrzeit und Wochentage aus dem Eintrag, das Ziel aus seinem Namen („Pendeln 30“ oder „Pendeln 30%“, „Fahrt Max“; ohne Zahl gilt der Ziel-SoC unten). Haben mehrere Einträge denselben Tag, gilt das höchste Ziel. Das Plugin liest den Wecker direkt vom Miniserver; der Benutzer braucht nur das Recht, den Wecker zu sehen. Status: <b id="alarm-status">–</b></div>
+        <div class="hint" style="margin-bottom:12px">Jeder aktive Eintrag des Wecker-Bausteins ist ein Ladeziel: Uhrzeit und Wochentage aus dem Eintrag, das Ziel aus seinem Namen („Pendeln 30“ oder „Pendeln 30%“, „Fahrt Max“; ohne Zahl gilt der Ziel-SoC unten). Einträge mit Feiertag, Urlaub oder Freier Tag/Schulferien zählen, wenn der Miniserver sie als nächste Weckzeit meldet. Einträge ohne Wochentag gelten einmalig, zum nächsten Auftreten der Uhrzeit. Mehrere Einträge an einem Tag plant das Plugin so, dass jedes Ziel rechtzeitig erreicht wird. Das Plugin liest den Wecker direkt vom Miniserver; der Benutzer braucht nur das Recht, den Wecker zu sehen. Status: <b id="alarm-status">–</b></div>
         <div class="row">
           <div class="field"><label>Name des Wecker-Bausteins</label><input type="text" data-path="loxone.alarm_name" data-role="none"></div>
           <div class="field"><label>Nächstes Ziel</label><input type="text" id="alarm-next" readonly data-role="none"></div>
@@ -621,6 +638,7 @@ function showPage(name) {
   byId('page-' + item.dataset.page).classList.add('active');
   if (item.dataset.page === 'loxone') renderLoxone();
   if (item.dataset.page === 'log') pollLogs();
+  if (item.dataset.page === 'dashboard') showDashboard();
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
 }
 document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => showPage(item.dataset.page)));
@@ -1001,6 +1019,40 @@ function renderRaw(raw) {
 async function pollLive() {
   const r = await api('live');
   if (!r.error) applyLive(r);
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────────
+// Dieselbe Ansicht wie auf den eigenen Seiten (webfrontend/html/assets).
+let DASH = null;
+// Der LoxBerry oeffnet die Seite auch als /admin/plugins/<Ordner>/ ohne index.cgi.
+const PLUGIN_DIR = (location.pathname.match(/\/plugins\/([^\/]+)/) || [])[1] || 'easeelox';
+function showDashboard() {
+  const a = location.origin + '/admin/plugins/' + PLUGIN_DIR + '/dashboard.php';
+  const p = location.origin + '/plugins/' + PLUGIN_DIR + '/';
+  [['dash-link-auth', a], ['dash-link-public', p]].forEach(([id, url]) => { byId(id).href = url; byId(id).textContent = url; });
+  applyDashPublic();
+  if (DASH) { if (DASH.poll) DASH.poll(); return; }
+  DASH = {};
+  const base = '/plugins/' + PLUGIN_DIR + '/assets/dashboard.', v = '?v=' + UI_BUILD;
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = base + 'css' + v; document.head.appendChild(css);
+  const js = document.createElement('script'); js.src = base + 'js' + v;
+  js.onload = () => { DASH = EASEEDASH.init({el: byId('dash-app'), url: 'dashboard.php?data=1', active: () => byId('page-dashboard').classList.contains('active')}); };
+  js.onerror = () => { DASH = null; byId('dash-app').textContent = 'Dashboard konnte nicht geladen werden.'; };
+  document.head.appendChild(js);
+}
+function applyDashPublic() {
+  const on = !!(CONFIG && CONFIG.dashboard && CONFIG.dashboard.public);
+  byId('dash-public').dataset.checked = on ? 'true' : 'false';
+  byId('dash-public-field').style.display = on ? '' : 'none';
+}
+async function toggleDashPublic() {
+  if (!CONFIG) return;
+  const on = !(CONFIG.dashboard && CONFIG.dashboard.public);
+  const r = await api('dashboard_public', {method: 'POST', body: {on: on ? '1' : '0'}});
+  toast(r.ok ? (on ? 'Ohne Anmeldung freigegeben' : 'Freigabe beendet') : (r.error || 'Fehler'), !!r.ok);
+  if (!r.ok) return;
+  CONFIG.dashboard = {public: on};
+  applyDashPublic();
 }
 
 // ── Protokoll ─────────────────────────────────────────────────────────

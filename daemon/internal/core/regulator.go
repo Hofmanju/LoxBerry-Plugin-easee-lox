@@ -41,9 +41,14 @@ type regInput struct {
 	Surplus      float64 // gemittelter Ueberschuss in W (inkl. aktueller Ladeleistung)
 	SurplusNow   float64 // aktueller Wert; faellt er unter den Mittelwert, wird sofort abgesenkt
 	BoostW       float64 // Hausspeicher-Zuschuss: so viel darf zur naechsten Ampere-Stufe fehlen
-	BoxPhases    int     // von der Box gemeldet, 0 = unbekannt
-	BoxMaxA      int     // Maximalstrom der Box (Observation 47), 0 = unbekannt
-	BoxCharging  bool    // Box meldet "laedt" (opMode 3)
+	// Recommend: Ueberschuss ist die Loxone-Empfehlung (+ Spielraum).
+	// GuardNow: SurplusNow ist durch echten Netzbezug/Akku-Entladung
+	// begrenzt (nicht nur durch eine kleinere Empfehlung).
+	Recommend   bool
+	GuardNow    bool
+	BoxPhases   int  // von der Box gemeldet, 0 = unbekannt
+	BoxMaxA     int  // Maximalstrom der Box (Observation 47), 0 = unbekannt
+	BoxCharging bool // Box meldet "laedt" (opMode 3)
 	// CanSwitch: Phasenwechsel moeglich. Im Live-Betrieb erst nach dem
 	// Phasentest; im Trockenlauf wird er simuliert.
 	CanSwitch bool
@@ -51,9 +56,9 @@ type regInput struct {
 	// Zielladung (Modus 5)
 	TargetSoC int // %
 	TargetMin int // Uhrzeit in Minuten nach Mitternacht
-	// TargetAt: Zielzeitpunkt aus dem Loxone-Wecker (sonst naechstes
-	// Auftreten von TargetMin). TargetNone: Wecker ohne aktiven Eintrag.
-	TargetAt    time.Time
+	// Targets: Ladeziele aus dem Loxone-Wecker, nach Zeit sortiert (leer =
+	// TargetSoC/TargetMin). TargetNone: Wecker ohne aktiven Eintrag.
+	Targets     []alarmPlan
 	TargetNone  bool
 	CarSoC      float64 // %
 	CarSoCValid bool
@@ -70,6 +75,7 @@ type regulator struct {
 	phases   int
 
 	lackSince          time.Time // Pause im Modus PV
+	recDownSince       time.Time // Empfehlung kleiner als der Strom (recDownHold)
 	start              startTimer
 	upSince, downSince time.Time // Phasenwechsel
 	lastStop           time.Time
@@ -83,11 +89,12 @@ type regulator struct {
 	// sofort pausieren (die Pausen-Verzoegerung ist fuer Wolken gedacht).
 	lastMode int
 
-	// Zielladung: volle Leistung laeuft (bis Ziel oder Zielzeit) und der
-	// zuletzt errechnete Startzeitpunkt (fuer Anzeige/Loxone).
-	targetFull     bool
-	targetDeadline time.Time
-	TargetStart    time.Time
+	// Zielladung: volle Leistung laeuft fuer targetNow (bis Ziel oder
+	// Zielzeit) und der zuletzt errechnete Startzeitpunkt (fuer
+	// Anzeige/Loxone).
+	targetFull  bool
+	targetNow   alarmPlan
+	TargetStart time.Time
 }
 
 func newRegulator(ctl config.ControlConfig, ch config.ChargingConfig) *regulator {
@@ -250,6 +257,15 @@ func (r *regulator) step(in regInput) (Target, []string) {
 
 const noSurplusText = "kein gültiger Überschuss"
 
+const (
+	// recDownHold: so lange muss die Loxone-Empfehlung kleiner bleiben,
+	// bevor der Strom deswegen sinkt.
+	recDownHold = 20 * time.Second
+	// recRestartStable: nach einer Pause muss die Empfehlung so lange
+	// ohne Einbruch reichen, bevor wieder gestartet wird.
+	recRestartStable = 2 * time.Minute
+)
+
 // Boosting meldet, ob gerade der Startschub laeuft.
 func (r *regulator) Boosting() bool { return !r.boostStart.IsZero() }
 
@@ -291,6 +307,7 @@ func (r *regulator) decide(in regInput) (Target, []string) {
 	if in.Mode == config.ModeTarget {
 		return r.decideTarget(in, fixed, modeChanged, ev)
 	}
+	r.targetFull = false
 	return r.decideMode(in, fixed, modeChanged, ev)
 }
 
@@ -380,8 +397,17 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 	maxA := r.maxCurrent(p)
 	// Absenken schnell: der kleinere Wert aus Mittel und aktuellem Wert
 	// bestimmt den Strom. Erhoehen nur ueber den Mittelwert.
+	// Mit der Loxone-Empfehlung als Quelle zaehlt eine kleinere Empfehlung
+	// erst, wenn sie recDownHold lang kleiner bleibt (sie springt oft nur
+	// kurz); echter Netzbezug/Akku-Entladung (GuardNow) senkt sofort ab.
 	pvW := surplus
-	if in.SurplusValid && in.SurplusNow+in.BoostW < pvW {
+	low := in.SurplusValid && in.SurplusNow+in.BoostW < pvW
+	if in.Recommend && !in.GuardNow {
+		low = held(low, &r.recDownSince, in.Now, recDownHold)
+	} else {
+		r.recDownSince = time.Time{}
+	}
+	if low {
 		pvW = in.SurplusNow + in.BoostW
 	}
 	pvA := r.ampsFor(pvW, p)
@@ -417,7 +443,18 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 		r.lackSince = time.Time{}
 		locked := !r.lastStop.IsZero() && in.Now.Sub(r.lastStop) < secs(r.ctl.RestartLockS)
 		delay := secs(r.ctl.StartDelayS)
-		r.start.step(in.Now, in.SurplusValid, enough, delay)
+		startOK := enough
+		if in.Recommend && !r.lastStop.IsZero() {
+			// Neustart nach einer Pause erst, wenn die Empfehlung
+			// recRestartStable lang reicht; ein Einbruch beginnt von vorn.
+			delay = max(delay, recRestartStable)
+			startOK = enough && in.SurplusValid && in.SurplusNow >= need
+		}
+		r.start.step(in.Now, in.SurplusValid, startOK, delay)
+		if !startOK && in.Recommend && !r.lastStop.IsZero() {
+			r.start.have = 0
+		}
+		enough = startOK
 		if in.SurplusValid && enough && r.start.have >= delay && !locked {
 			r.charging = true
 			ev = append(ev, fmt.Sprintf("Start: Überschuss %.0f W reicht für %d A auf %d Phase(n)", surplus, r.ch.MinCurrent, p))
@@ -496,6 +533,56 @@ func (r *regulator) planStart(soc float64, target int, deadline time.Time) time.
 	return deadline.Add(-time.Duration(h*float64(time.Hour)) - time.Duration(r.ch.TargetBufferMin)*time.Minute)
 }
 
+// targetGap: beginnt das naechste Ziel so bald nach dem letzten, wird ohne
+// Pause mit voller Leistung weitergeladen.
+const targetGap = 30 * time.Minute
+
+// pickTarget waehlt aus allen Ladezielen das, nach dem sich die Ladung jetzt
+// richtet, und nennt den spaetesten Start dafuer. Es gewinnt das offene Ziel
+// mit dem fruehesten Start; damit werden auch alle anderen rechtzeitig
+// erreicht. Ziele spaeterer Tage zaehlen erst, wenn ihr Start faellig ist.
+// Ist nichts offen oder der SoC unbekannt: hoechstes Ziel des naechsten Tages.
+func (r *regulator) pickTarget(in regInput) (alarmPlan, time.Time) {
+	ts := in.Targets
+	if len(ts) == 0 {
+		ts = []alarmPlan{{At: nextDeadline(in.Now, in.TargetMin), SoC: in.TargetSoC}}
+	}
+	open := func(p alarmPlan) bool { return !in.CarSoCValid || in.CarSoC < float64(p.SoC) }
+	if r.targetFull {
+		for _, p := range ts {
+			if p.At.Equal(r.targetNow.At) && p.SoC == r.targetNow.SoC && open(p) {
+				return p, r.TargetStart
+			}
+		}
+	}
+	var best alarmPlan
+	var bestStart time.Time
+	if in.CarSoCValid {
+		for _, p := range ts {
+			if !open(p) {
+				continue
+			}
+			start := r.planStart(in.CarSoC, p.SoC, p.At)
+			if !sameDay(p.At, ts[0].At) && in.Now.Before(start) {
+				continue
+			}
+			if best.At.IsZero() || start.Before(bestStart) || (start.Equal(bestStart) && p.SoC > best.SoC) {
+				best, bestStart = p, start
+			}
+		}
+		if !best.At.IsZero() {
+			return best, bestStart
+		}
+	}
+	best = ts[0]
+	for _, p := range ts {
+		if sameDay(p.At, best.At) && p.SoC > best.SoC {
+			best = p
+		}
+	}
+	return best, time.Time{}
+}
+
 // decideTarget: Zielladung. Bis zum errechneten Start laedt das Fahrzeug
 // wie im Modus PV-Ueberschuss, danach mit voller Leistung (auch aus dem
 // Netz), bis das Ziel oder die Zielzeit erreicht ist.
@@ -509,27 +596,30 @@ func (r *regulator) decideTarget(in regInput, fixed, modeChanged bool, ev []stri
 		t.Reason = "Zielladung: kein aktiver Weckeintrag, PV: " + t.Reason
 		return t, ev
 	}
-	deadline := nextDeadline(in.Now, in.TargetMin)
-	if !in.TargetAt.IsZero() {
-		deadline = in.TargetAt
-	}
-	clock := deadline.Format("15:04")
-	if deadline.Sub(in.Now) > 24*time.Hour {
-		clock = weekdayDE[deadline.Weekday()] + " " + clock
-	}
-	goal := fmt.Sprintf("%d %% bis %s", in.TargetSoC, clock)
-	if r.targetFull && !in.Now.Before(r.targetDeadline) {
+	// Laufende Volladung: Zielzeit oder Ziel erreicht?
+	wasFull, ended := r.targetFull, ""
+	if r.targetFull && !in.Now.Before(r.targetNow.At) {
 		r.targetFull = false
-		done := r.targetDeadline.Format("15:04")
+		ended = "Zielzeit " + r.targetNow.At.Format("15:04") + " erreicht"
 		if in.CarSoCValid {
-			ev = append(ev, fmt.Sprintf("Zielladung: Zielzeit %s erreicht, Fahrzeug bei %.0f %% (Ziel %d %%)", done, in.CarSoC, in.TargetSoC))
-		} else {
-			ev = append(ev, "Zielladung: Zielzeit "+done+" erreicht")
+			ended += fmt.Sprintf(", Fahrzeug bei %.0f %% (Ziel %d %%)", in.CarSoC, r.targetNow.SoC)
 		}
+	} else if r.targetFull && in.CarSoCValid && in.CarSoC >= float64(r.targetNow.SoC) {
+		r.targetFull = false
+		ended = fmt.Sprintf("Ziel %d %% erreicht (%.0f %%)", r.targetNow.SoC, in.CarSoC)
 	}
+	plan, start := r.pickTarget(in)
+	clock := plan.At.Format("15:04")
+	if plan.At.Sub(in.Now) > 24*time.Hour {
+		clock = weekdayDE[plan.At.Weekday()] + " " + clock
+	}
+	goal := fmt.Sprintf("%d %% bis %s", plan.SoC, clock)
 	if !in.CarSoCValid {
 		// Ohne SoC laesst sich nicht planen: sicherheitshalber Mindeststrom
 		// plus Ueberschuss.
+		if ended != "" {
+			ev = append(ev, "Zielladung: "+ended)
+		}
 		r.TargetStart = time.Time{}
 		pin := in
 		pin.Mode = config.ModeMin
@@ -537,26 +627,40 @@ func (r *regulator) decideTarget(in regInput, fixed, modeChanged bool, ev []stri
 		t.Reason = "Zielladung ohne Fahrzeug-SoC, daher " + t.Reason
 		return t, ev
 	}
-	if in.CarSoC >= float64(in.TargetSoC) {
-		if r.targetFull {
-			r.targetFull = false
-			ev = append(ev, fmt.Sprintf("Zielladung: Ziel %d %% erreicht (%.0f %%), weiter nur mit PV-Überschuss", in.TargetSoC, in.CarSoC))
+	if in.CarSoC >= float64(plan.SoC) {
+		// Alle Ziele erreicht.
+		r.targetFull = false
+		if ended != "" {
+			ev = append(ev, "Zielladung: "+ended+", weiter nur mit PV-Überschuss")
 		}
 		r.TargetStart = time.Time{}
 		pin := in
 		pin.Mode = config.ModePV
 		t, ev := r.decideMode(pin, fixed, modeChanged, ev)
-		t.Reason = fmt.Sprintf("Ziel %d %% erreicht, PV: %s", in.TargetSoC, t.Reason)
+		t.Reason = fmt.Sprintf("Ziel %d %% erreicht, PV: %s", plan.SoC, t.Reason)
 		return t, ev
 	}
-	start := r.planStart(in.CarSoC, in.TargetSoC, deadline)
-	if !r.targetFull {
+	same := r.targetFull && plan.At.Equal(r.targetNow.At) && plan.SoC == r.targetNow.SoC
+	if !same {
 		r.TargetStart = start
-	}
-	if !r.targetFull && !in.Now.Before(start) {
-		r.targetFull = true
-		r.targetDeadline = deadline
-		ev = append(ev, fmt.Sprintf("Zielladung: Start mit voller Leistung (Fahrzeug %.0f %%, Ziel %s)", in.CarSoC, goal))
+		due := in.Now
+		if wasFull {
+			due = due.Add(targetGap)
+		}
+		r.targetFull = !start.After(due)
+		r.targetNow = plan
+		switch {
+		case r.targetFull && ended != "":
+			ev = append(ev, "Zielladung: "+ended+", weiter mit voller Leistung: "+goal)
+		case r.targetFull && wasFull:
+			ev = append(ev, "Zielladung: Ziel geändert auf "+goal)
+		case r.targetFull:
+			ev = append(ev, fmt.Sprintf("Zielladung: Start mit voller Leistung (Fahrzeug %.0f %%, Ziel %s)", in.CarSoC, goal))
+		case ended != "":
+			ev = append(ev, fmt.Sprintf("Zielladung: %s, nächstes Ziel %s, Netz ab %s", ended, goal, start.Format("15:04")))
+		case wasFull:
+			ev = append(ev, fmt.Sprintf("Zielladung: Ziel geändert auf %s, Netz ab %s", goal, start.Format("15:04")))
+		}
 	}
 	if r.targetFull {
 		if !fixed && r.phases != 3 && in.CanSwitch {

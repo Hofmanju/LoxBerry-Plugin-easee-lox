@@ -127,7 +127,19 @@ type Engine struct {
 	// solange die Box keinen oder einen zu kleinen Sitzungswert meldet.
 	sessOwnWh   float64
 	sessionOver bool // Auto war weg: beim naechsten Anstecken neu zaehlen
-	lastTick    time.Time
+	// session.json (session.go): zuletzt geschrieben, Zeitpunkt, beim Start
+	// uebernommen
+	sessSaved    sessionFile
+	sessSavedAt  time.Time
+	sessRestored bool
+	// Ladeenergie je Tag (energy.go)
+	energy        energyFile
+	energyDirty   bool
+	energySavedAt time.Time
+	// recGuard: Ueberschuss aus der Empfehlung ist gerade durch Netzbezug
+	// oder Akku-Entladung begrenzt (regInput.GuardNow)
+	recGuard bool
+	lastTick time.Time
 
 	// Regler
 	reg *regulator
@@ -177,6 +189,11 @@ type Engine struct {
 	alarmPlan      alarmPlan
 	alarmPlanOK    bool
 	alarmEntries   []loxone.AlarmEntry
+	alarmNextID    string // naechster Eintrag laut Miniserver
+	alarmNextSecs  float64
+	alarmNextText  string // zuletzt protokolliert
+
+	forecast livePlan // Prognose der Zielladung (nur Anzeige)
 
 	client          mqtt.Client
 	mqttState       string
@@ -203,6 +220,12 @@ func New(cfg *config.Config, paths Paths) *Engine {
 		alarmEntries: loadAlarm(paths.State),
 		published:    map[string]string{},
 		done:         make(chan struct{}),
+	}
+	e.restoreSessionLocked(time.Now())
+	e.energy = loadEnergy(paths.State, cfg.Easee.ChargerID, time.Now())
+	if e.sessRestored {
+		log.Printf("Diese Ladung nach Neustart uebernommen: %.2f kWh (eigene Rechnung %.2f kWh, PV %.0f von %.0f Wh)",
+			e.sessionKWh, e.sessOwnWh/1000, e.sessPVWh, e.sessTotalWh)
 	}
 	return e
 }
@@ -558,10 +581,45 @@ func (e *Engine) alarmActiveLocked() bool {
 
 // SetAlarmEntries: neue Eintraege des Loxone-Weckers.
 func (e *Engine) SetAlarmEntries(entries []loxone.AlarmEntry) {
-	if entries == nil {
-		entries = []loxone.AlarmEntry{}
-	}
+	e.setAlarmEntries(time.Now(), entries)
+}
+
+// SetAlarmNext: naechster Eintrag laut Miniserver (nextEntry, nextEntryTime).
+func (e *Engine) SetAlarmNext(id string, secs float64) {
 	e.mu.Lock()
+	e.alarmNextID, e.alarmNextSecs = id, secs
+	e.mu.Unlock()
+}
+
+// alarmNextLocked wertet die Meldung aus. Der Text ist fuers Protokoll.
+func (e *Engine) alarmNextLocked(now time.Time) (*alarmNext, string) {
+	if e.alarmNextID == "" {
+		return nil, ""
+	}
+	if e.alarmNextSecs <= 0 {
+		return nil, "keine"
+	}
+	n, ok := resolveNext(e.alarmEntries, e.alarmNextID, e.alarmNextSecs, now.Location())
+	if !ok {
+		return nil, fmt.Sprintf("nicht auswertbar (Eintrag %s, Wert %.0f)", e.alarmNextID, e.alarmNextSecs)
+	}
+	return &n, fmt.Sprintf("%s, %s (%s)", n.At.Format("02.01. 15:04"), strings.TrimSpace(n.Entry.Name), daysText(n.Entry))
+}
+
+// LogAlarmRaw protokolliert, was der Miniserver geschickt hat.
+func (e *Engine) LogAlarmRaw(entryList, modes string) {
+	if r := []rune(entryList); len(r) > 3000 {
+		entryList = string(r[:3000]) + " …"
+	}
+	if modes != "" {
+		modes = " (Betriebsmodi: " + modes + ")"
+	}
+	e.decision("Loxone-Wecker, Rohdaten: " + strings.Join(strings.Fields(entryList), " ") + modes)
+}
+
+func (e *Engine) setAlarmEntries(now time.Time, entries []loxone.AlarmEntry) {
+	e.mu.Lock()
+	entries = fixOnce(now, e.alarmEntries, entries)
 	changed := !sameEntries(e.alarmEntries, entries)
 	e.alarmEntries = entries
 	if changed {
@@ -602,13 +660,26 @@ func entriesText(entries []loxone.AlarmEntry) string {
 		if en.Active {
 			state = "aktiv"
 		}
-		parts = append(parts, fmt.Sprintf("%s %s %s (%s)", strings.TrimSpace(en.Name), clockText(en.TimeS/60), modesText(en.Modes), state))
+		parts = append(parts, fmt.Sprintf("%s %s %s (%s)", strings.TrimSpace(en.Name), clockText(en.TimeS/60), daysText(en), state))
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, "; ")
 }
 
-// modesText: Wochentage als Text (Mo-Fr, Sa-So, Mo,Mi).
+// daysText: wann der Eintrag gilt ("Mo-Fr", "täglich", "einmalig 30.12.").
+func daysText(en loxone.AlarmEntry) string {
+	switch {
+	case isOnce(en) && en.OnceAt > 0:
+		return "einmalig " + time.Unix(en.OnceAt, 0).Format("02.01.")
+	case isOnce(en):
+		return "einmalig"
+	case len(en.Modes) == 0:
+		return "täglich"
+	}
+	return modesText(en.Modes)
+}
+
+// modesText: Wochentage und Betriebsarten als Text (Mo-Fr, Mo,Mi, Freier Tag).
 func modesText(modes []int) string {
 	var days [7]bool
 	for _, m := range modes {
@@ -637,8 +708,17 @@ func modesText(modes []int) string {
 		}
 		i = j + 1
 	}
-	if len(parts) == 0 {
-		return "ohne Tage"
+	for _, m := range modes {
+		switch {
+		case m == 0:
+			parts = append(parts, "Feiertag")
+		case m == 1:
+			parts = append(parts, "Urlaub")
+		case m == 2:
+			parts = append(parts, "Freier Tag")
+		case m < 0 || m > 9:
+			parts = append(parts, "Betriebsart "+strconv.Itoa(m))
+		}
 	}
 	return strings.Join(parts, ",")
 }
@@ -814,6 +894,7 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 			e.sessionKWh = math.Max(e.sessionKWh, f)
 		case obsLifetimeKWh:
 			e.totalKWh = f
+			e.energyMeterLocked(time.Now(), o.Timestamp, f)
 		case obsDynamicCurrent:
 			e.dynCurrent, e.dynKnown = f, true
 		case obsMaxCurrent:
@@ -929,6 +1010,7 @@ func (e *Engine) tick(now time.Time) {
 		}
 		e.spielraumW = spiel
 		in.BoostW = 0
+		e.recGuard = false
 		// Loxone sendet die Empfehlung nur bei Aenderung (retained). Mit
 		// aktueller Netzmessung greift die Sicherung unten, dann gilt der
 		// letzte Wert unbegrenzt; ohne Netzmessung nur, solange er frisch ist.
@@ -960,6 +1042,14 @@ func (e *Engine) tick(now time.Time) {
 			e.batteryShare = share
 			if own+spiel < avail {
 				avail = own + spiel
+				// Sofort absenken nur bei echtem Bezug (Netz plus Akku-
+				// Entladung) ueber dem Spielraum; sonst wartet der Regler
+				// recDownHold wie bei einer kleineren Empfehlung.
+				imp := math.Max(e.grid.v, 0)
+				if in.BatteryValid && in.BatteryW < 0 {
+					imp -= in.BatteryW
+				}
+				e.recGuard = imp > spiel
 			}
 		}
 		e.surplusNow, e.surplusValid = avail, true
@@ -994,6 +1084,7 @@ func (e *Engine) tick(now time.Time) {
 
 	if dtH := now.Sub(e.lastTick).Hours(); !e.lastTick.IsZero() && e.signalr == "connected" && dtH > 0 && dtH < 0.1 {
 		e.sessOwnWh += e.powerW * dtH
+		e.energyTickLocked(now, e.powerW*dtH/1000)
 	}
 	// PV-Anteil: was die Wallbox zieht, minus Netzbezug und Batterie-
 	// Entladung, ist PV. Naeherung, solange keine eigenen Messwerte vorliegen.
@@ -1010,6 +1101,7 @@ func (e *Engine) tick(now time.Time) {
 		}
 	}
 	e.lastTick = now
+	e.saveSessionLocked(now, false)
 	first := e.batteryFirst
 	events, act := e.regulateLocked(now)
 	e.testEnded = false
@@ -1065,6 +1157,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	mode := e.cfg.Control.Mode
 	if mode == "off" {
 		e.target = Target{Reason: "Regler aus"}
+		e.forecast = livePlan{State: planOff}
 		return nil, act
 	}
 	live := mode == "live"
@@ -1092,6 +1185,8 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		Surplus:      e.surplusAvg,
 		SurplusNow:   e.surplusNow,
 		BoostW:       e.boostW,
+		Recommend:    e.cfg.Sources.SurplusMode == "recommend" && e.testW <= 0,
+		GuardNow:     e.recGuard,
 		BoxPhases:    e.phasesLocked(),
 		BoxMaxA:      int(e.maxCurrent),
 		BoxCharging:  boxCharging,
@@ -1101,18 +1196,25 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		CarSoC:       e.carSoC.v,
 		CarSoCValid:  !e.carSoC.t.IsZero() && e.carSoC.err == "",
 	}
+	alarmEvent := ""
 	if e.alarmActiveLocked() {
-		e.alarmPlan, e.alarmPlanOK = nextAlarm(now, e.alarmEntries, e.cfg.Charging.DefaultTargetSoC)
-		if e.alarmPlanOK {
-			in.TargetSoC = e.alarmPlan.SoC
-			in.TargetAt = e.alarmPlan.At
-			in.TargetMin = e.alarmPlan.At.Hour()*60 + e.alarmPlan.At.Minute()
-		} else {
-			in.TargetNone = true
+		next, text := e.alarmNextLocked(now)
+		if text != e.alarmNextText {
+			e.alarmNextText = text
+			alarmEvent = "Loxone-Wecker: nächste Weckzeit laut Miniserver: " + text
 		}
+		in.Targets = alarmTargets(now, e.alarmEntries, e.cfg.Charging.DefaultTargetSoC, next)
+		in.TargetNone = len(in.Targets) == 0
 	}
 	old := e.target
 	t, events := e.reg.step(in)
+	if alarmEvent != "" {
+		events = append([]string{alarmEvent}, events...)
+	}
+	if e.alarmPlanOK = len(in.Targets) > 0; e.alarmPlanOK {
+		e.alarmPlan, _ = e.reg.pickTarget(in) // fuer die Anzeige, in jedem Modus
+	}
+	e.forecast = e.reg.forecast(in)
 	e.target = t
 	if e.cfg.Control.PhaseAuto == "dry" {
 		// Was wuerde die Automatik tun? Nur protokollieren.
@@ -1620,6 +1722,8 @@ type Live struct {
 	Settings   Settings              `json:"settings"`
 	Surplus    liveSurplus           `json:"surplus"`
 	Control    liveControl           `json:"control"`
+	Plan       livePlan              `json:"plan"`
+	Energy     liveEnergy            `json:"energy"`
 	Box        liveBox               `json:"box"`
 	Sources    map[string]liveSource `json:"sources"`
 	Raw        []liveRaw             `json:"raw"`
@@ -1731,6 +1835,8 @@ func (e *Engine) writeLive(now time.Time) {
 		State:      state,
 		Settings:   e.settings,
 		Control:    liveControl{Mode: e.cfg.Control.Mode, Target: e.target, Sent: e.sent, PhaseAuto: e.cfg.Control.PhaseAuto, Shadow: shadowPtr(e.shadowTarget, e.cfg.Control.PhaseAuto)},
+		Plan:       e.forecast,
+		Energy:     e.energyLiveLocked(time.Now()),
 		Box: liveBox{
 			PhaseMode: e.phaseMode, OutputPhase: e.outputPhase, Phases: e.phasesLocked(),
 			Currents: e.phaseCurrent, CircuitDynamic: e.circuitDyn, ChargerDynamic: e.dynCurrent,
@@ -1774,6 +1880,10 @@ func (e *Engine) writeLive(now time.Time) {
 func (e *Engine) Close() {
 	e.closeOnce.Do(func() {
 		close(e.done)
+		e.mu.Lock()
+		e.saveSessionLocked(time.Now(), true)
+		e.saveEnergyLocked(time.Now(), true)
+		e.mu.Unlock()
 		if e.client != nil && e.client.IsConnected() {
 			e.client.Publish(e.topic("bridge/signalr"), 1, true, "disconnected").WaitTimeout(time.Second)
 			e.client.Publish(e.topic("bridge/status"), 1, true, "0").WaitTimeout(time.Second)

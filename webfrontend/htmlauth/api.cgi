@@ -445,6 +445,19 @@ elsif ($action eq 'phasetest') {
     err("mosquitto_pub fehlgeschlagen: $o") if $rc != 0;
     out({ ok => JSON::PP::true });
 }
+elsif ($action eq 'dashboard_public') {
+    # Dashboard ohne Anmeldung freigeben/sperren. Nur config.json schreiben,
+    # der Dienst braucht dafuer keinen Neustart.
+    err('Nur per POST') unless $method eq 'POST';
+    my $body = read_json_body();
+    my $on = $body->{on} // '';
+    err('Erlaubt sind 0 oder 1') unless $on =~ /^[01]$/;
+    my $c = load_config();
+    $c->{dashboard}{public} = $on ? JSON::PP::true : JSON::PP::false;
+    write_config($c);
+    applog('Dashboard ohne Anmeldung: ' . ($on ? 'freigegeben' : 'gesperrt'));
+    out({ ok => JSON::PP::true });
+}
 elsif ($action eq 'testsurplus') {
     # Testueberschuss: NICHT retained, der Dienst begrenzt ihn auf 15 min.
     my $body = read_json_body();
