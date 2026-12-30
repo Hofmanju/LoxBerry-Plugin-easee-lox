@@ -482,7 +482,9 @@ print <<'HTML';
     <h2>Loxone-Import</h2>
     <div class="card">
       <div class="card-title">So kommen die Werte nach Loxone</div>
-      <div class="hint">Im LoxBerry <strong>MQTT Gateway</strong> unter „Abonnements“ einmal <span class="mono" id="lox-sub">easeelox/state/#</span> und <span class="mono" id="lox-sub2">easeelox/bridge/#</span> abonnieren. Alle Werte sind Klartext, keine JSON-Zerlegung nötig.
+      <div class="hint"><strong>Zuerst</strong> in Loxone die Eingänge anlegen, die du brauchst, und die Config laden. <strong>Danach</strong> im LoxBerry <strong>MQTT Gateway</strong> unter „Abonnements“ genau diese Topics einzeln auswählen, zum Beispiel <span class="mono" id="lox-sub">easeelox/state/power_kw</span>.
+        <strong>Nicht <span class="mono" id="lox-sub2">easeelox/#</span> abonnieren:</strong> Ab Miniserver-Version 17.3.11 sperrt die Firewall den LoxBerry, wenn das Gateway per HTTP Werte an nicht vorhandene Eingänge schickt. Dann fehlen auch die Werte anderer Plugins. Neue Eingänge bleiben leer, bis sich der Wert ändert oder du ihn im Gateway unter „Datenverkehr“ neu sendest.
+        Alle Werte sind Klartext, keine JSON-Zerlegung nötig.
         Befehle gehen per UDP an das Gateway (Standard-Port 11884) – ein Virtueller Ausgang <span class="mono">/dev/udp/&lt;loxberry&gt;/11884</span>, darunter je Zeile ein Virtueller Ausgang Befehl.</div>
       <div class="row" style="margin-top:14px">
         <div class="field" style="max-width:420px"><label>Protokoll im MQTT Gateway</label>
@@ -501,7 +503,7 @@ print <<'HTML';
     </div>
     <div class="card">
       <div class="card-title">Vorgaben → Virtuelle Ausgangsbefehle</div>
-      <div class="hint" style="margin-bottom:10px"><span class="mono">&lt;v&gt;</span> ist Loxones Platzhalter für den Analogwert.</div>
+      <div class="hint" style="margin-bottom:10px"><span class="mono">&lt;v&gt;</span> ist Loxones Platzhalter für den Analogwert, <span class="mono">&lt;v.2&gt;</span> gibt ihn mit zwei Nachkommastellen aus (für kW). Nur die Befehle anlegen, die du brauchst.</div>
       <div style="overflow-x:auto">
         <table class="ga-table"><thead><tr><th>Bezeichnung</th><th>Befehl bei EIN</th><th>Befehl bei AUS</th><th>Wert</th></tr></thead><tbody id="loxone-cmd-tbody"></tbody></table>
       </div>
@@ -691,8 +693,8 @@ function fillConfig(c) {
   byId('mode-topic').textContent = p + 'set/mode';
   byId('car-soc-topic').textContent = p + 'in/car_soc';
   document.querySelectorAll('.lox-in').forEach(el => { el.textContent = p + el.dataset.lox; });
-  byId('lox-sub').textContent = p + 'state/#';
-  byId('lox-sub2').textContent = p + 'bridge/#';
+  byId('lox-sub').textContent = p + 'state/power_kw';
+  byId('lox-sub2').textContent = p + '#';
   updateDirty();
 }
 
@@ -1104,11 +1106,11 @@ function renderLoxone() {
   const proto = byId('loxone-protocol').value;
   const all = STATE_TOPICS.map(t => [p + 'state/' + t[0], t[1], t[0]]).concat(BRIDGE_TOPICS.map(t => [p + 'bridge/' + t[0], t[1], 'bridge_' + t[0]]));
   if (proto === 'udp') {
-    byId('loxone-state-hint').textContent = 'Je Zeile einen Virtuellen UDP-Eingang-Befehl anlegen: Bezeichnung frei, Befehlserkennung aus Spalte 2.';
+    byId('loxone-state-hint').textContent = 'Je benötigtem Wert einen Virtuellen UDP-Eingang-Befehl anlegen: Bezeichnung frei, Befehlserkennung aus Spalte 2.';
     byId('loxone-state-thead').innerHTML = '<th>Bezeichnung</th><th>Befehlserkennung</th><th>Bedeutung</th>';
     byId('loxone-state-tbody').innerHTML = all.map(t => '<tr>' + roCell('Easee ' + t[2]) + roCell('MQTT:\\i' + t[0] + '=\\i\\v') + '<td>' + esc(t[1]) + '</td></tr>').join('');
   } else {
-    byId('loxone-state-hint').textContent = 'Je Zeile einen Virtuellen Eingang anlegen, Bezeichnung exakt wie in Spalte 1.';
+    byId('loxone-state-hint').textContent = 'Je benötigtem Wert einen Virtuellen Eingang anlegen, Bezeichnung exakt wie in Spalte 1. Für Texte einen Virtuellen Texteingang verwenden.';
     byId('loxone-state-thead').innerHTML = '<th>Bezeichnung (= Name des Virtuellen Eingangs)</th><th>Bedeutung</th>';
     byId('loxone-state-tbody').innerHTML = all.map(t => '<tr>' + roCell(t[0].replace(/[\/ %]/g, '_')) + '<td>' + esc(t[1]) + '</td></tr>').join('');
   }
