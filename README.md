@@ -53,6 +53,7 @@ gleichzeitig mit der Easee-Cloud verbunden sein (Rate-Limit pro IP).
 
 - [Regelung](docs/regelung.md): Lademodi, Überschuss, Hausspeicher, Phasen, Zielladung und Wecker
 - [Loxone einrichten](docs/loxone.md): virtuelle Ein- und Ausgänge, Wallbox-Baustein, Wecker, KNX-Taster
+- [Loxone-Beispiel-Config](beispiel/README.md): fertige Seite mit Wallbox-Baustein und Wecker, dazu Vorlagen für Ein- und Ausgänge
 - [MQTT-Topics](docs/mqtt.md): vollständige Liste aller Topics
 - [Einstellungen](docs/einstellungen.md): alle Werte der `config.json` mit Standardwerten
 - [Dashboard](docs/dashboard.md): Live-Ansicht, auf Wunsch ohne Anmeldung
