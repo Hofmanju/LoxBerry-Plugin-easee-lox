@@ -9,14 +9,14 @@ alle Zeilen fertig zum Kopieren, passend zum eingestellten Präfix.
 
 1. In Loxone Config je benötigtem Wert einen **virtuellen Eingang** anlegen.
    Name = Topic mit `_` statt `/`, z. B. `easeelox_state_power_kw`
-   (Spalte 1 der Loxone-Import-Seite). Für Texte (`status`, `target_label`,
+   (Spalte 1 der Loxone-Import-Seite, dort Protokoll „HTTP“ wählen). Für Texte (`status`, `target_label`,
    `target_when`, `alarm_status`, `control_reason`) einen **virtuellen
    Texteingang** verwenden.
 2. Config auf den Miniserver laden.
 3. Erst danach im LoxBerry → MQTT Gateway → Abonnements genau diese Topics
    anhaken. Kein Wildcard-Abo auf `easeelox/#`.
 
-> **Wichtig – Firewall des Miniservers:** Ab Firmware 17.3 sperrt die
+> **Wichtig – Firewall des Miniservers:** Ab Firmware 17.3.11 sperrt die
 > Application Firewall den LoxBerry, wenn das Gateway wiederholt an nicht
 > vorhandene Eingänge sendet (404 → nach ca. 16 Fehlern 429 für *alle* Werte).
 > Darum nur Topics abonnieren, für die es einen virtuellen Eingang gibt.

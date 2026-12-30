@@ -2,6 +2,10 @@
 
 Neueste zuerst.
 
+- **0.3.42** (2026-12-30, Vorabversion): Hinweis auf der Seite „Loxone-Import“ korrigiert
+  - Die Seite empfahl ein Abo auf `easeelox/state/#`. Das kann ab Miniserver 17.3.11 die Firewall auslösen. Jetzt: erst Eingänge anlegen, dann genau diese Topics einzeln abonnieren
+  - Hinweise zu Texteingängen und zu `<v.2>` ergänzt
+  - Am Regler ändert sich nichts
 - **0.3.41** (2026-12-30, Vorabversion): Geladene Energie richtig abgleichen
   - Der Gesamtzähler der Wallbox zählt jetzt zu seiner Messzeit. Vorher konnte „Heute“ nach einem Verbindungsabbruch oder Neustart während des Ladens bis zu einer Stunde lang falsch stehen
   - Nur die Anzeige ist betroffen, am Regler ändert sich nichts
