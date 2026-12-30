@@ -15,3 +15,20 @@ func TestParseTime(t *testing.T) {
 		}
 	}
 }
+
+// Messzeit fehlt oder hat ein anderes Format: der Wert kommt trotzdem an.
+func TestObservationMeasured(t *testing.T) {
+	var got Observation
+	h := &Hub{onObservation: func(o Observation) { got = o }}
+	for in, want := range map[string]int{
+		`{"mid":"EH1","id":124,"dataType":3,"value":"11.5","timestamp":"2026-12-30T14:00:00Z"}`: 2026,
+		`{"mid":"EH1","id":124,"dataType":3,"value":"11.5","timestamp":1798639200}`:             1,
+		`{"mid":"EH1","id":124,"dataType":3,"value":"11.5"}`:                                    1,
+	} {
+		got = Observation{}
+		h.handleUpdate([]byte(in))
+		if got.ID != 124 || got.Value != "11.5" || got.Measured.Year() != want || got.Timestamp.IsZero() {
+			t.Errorf("%s = %+v", in, got)
+		}
+	}
+}

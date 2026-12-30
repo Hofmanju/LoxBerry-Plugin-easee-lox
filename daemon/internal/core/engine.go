@@ -136,6 +136,8 @@ type Engine struct {
 	energy        energyFile
 	energyDirty   bool
 	energySavedAt time.Time
+	energyStart   time.Time // ab hier ist die eigene Zaehlung lueckenlos bekannt
+	energyHist    []energyStep
 	// recGuard: Ueberschuss aus der Empfehlung ist gerade durch Netzbezug
 	// oder Akku-Entladung begrenzt (regInput.GuardNow)
 	recGuard bool
@@ -223,6 +225,7 @@ func New(cfg *config.Config, paths Paths) *Engine {
 	}
 	e.restoreSessionLocked(time.Now())
 	e.energy = loadEnergy(paths.State, cfg.Easee.ChargerID, time.Now())
+	e.energyStart = time.Now()
 	if e.sessRestored {
 		log.Printf("Diese Ladung nach Neustart uebernommen: %.2f kWh (eigene Rechnung %.2f kWh, PV %.0f von %.0f Wh)",
 			e.sessionKWh, e.sessOwnWh/1000, e.sessPVWh, e.sessTotalWh)
@@ -894,7 +897,7 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 			e.sessionKWh = math.Max(e.sessionKWh, f)
 		case obsLifetimeKWh:
 			e.totalKWh = f
-			e.energyMeterLocked(time.Now(), o.Timestamp, f)
+			e.energyMeterLocked(time.Now(), o.Measured, f)
 		case obsDynamicCurrent:
 			e.dynCurrent, e.dynKnown = f, true
 		case obsMaxCurrent:
