@@ -1,0 +1,1118 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ControlList Version="288" LxAV="88" NextObj="1000" NextConst="1" NextNote="1" NextMem="1">
+	<C Type="Document" V="17031211" U="21e00001-03cf-4828-ffff9c0b1bf50697" Title="Easee-Lox Beispiel" ConfigVersion="17031211" PaperFormat="2" SPSfreq="100" OpenIsHigh="false" Date="2026-12-30 12:00:00" CDate="" BDate="" DateS="567860400" Street="" Town="" PostCode="" Ctry="DE" Latitude="0" Longitude="0" SL="0" Timezone="" Timeserver="" Creator="Easee-Lox" Tel="" EMail="" Logo="" Cust="" uuidNotifications="21e00002-03b4-47a7-ffffde086300dd72" uuidFavSeq="21e00003-03c2-a26c-ffffc77d40b96fa1" uuidFavCol="21e00004-02a3-270f-ffffb6ff661f926d" FC="hsv(25,96,50);hsv(24,95,80);hsv(337,94,50)" uuidTime="21e00005-02ad-014c-ffff6c32fb8b87f2" UnitPrecipitation="1" Currency="€" UpdTime="120" Geo="0" NumO="244">
+		<HP H="" Sc="-2" S="" Alg="1" />
+		<C Type="LoxCaption" V="179" U="21e00006-026f-aa86-ffff9f499e285ca2" Title="Symbole" Cl="0,0,0" WF="16384" CaptionType="5" SubType="5" />
+		<C Type="CategoryCaption" V="179" U="21e00007-0139-087c-ffff8593b440b1d9" Title="Kategorien" WF="16384">
+			<C Type="Category" V="179" U="21e0000a-02ad-f295-ffffedda4bed5d14" Title="Nicht zugeordnet" WF="6307840" Icon="00000038-00ff-0000-0000000000000000" First="true" PType="2" RGR="21e00009-0251-7df6-ffff436469906e2e" />
+			<C Type="Category" V="179" U="21e0000c-019b-fcac-ffff5fa17da64177" Title="Technik" WF="16384" Icon="0000006f-00ff-0000-0000000000000000" PType="2" RGR="21e0000b-0376-315e-ffffcf352720d12f" />
+			<C Type="Category" V="179" U="21e0000e-03ce-35bf-ffffab61ea23d6e1" Title="Elektrofahrzeug" WF="16384" Icon="00000093-00ff-0000-0000000000000000" Rating="1" UseFav="true" CatGroup="41" PType="2" RGR="21e0000d-0357-634a-ffff153c801f0c67" />
+			<C Type="Category" V="179" U="21e00010-023e-8902-ffffcddb28bf76e5" Title="Energie" WF="16384" Icon="00000107-00ff-0000-0000000000000000" CatGroup="51" PType="2" RGR="21e0000f-031f-f756-ffff1f5cb5d242e1" />
+		</C>
+		<C Type="PlaceCaption" V="179" U="21e00008-03d3-cad7-fffff45b7edcf5a7" Title="Räume" WF="16384">
+			<C Type="Place" V="179" U="21e00012-00d7-b993-ffff1add573b2d90" Title="Nicht zugeordnet" WF="6307840" Icon="0000015c-00ff-0000-0000000000000000" First="true" PType="2" RGR="21e00011-0316-6585-ffffd5066137ea92" />
+			<C Type="Place" V="179" U="21e00014-02d4-a2b7-ffff3a35253b7934" Title="Garage" WF="16384" Icon="0000035e-00ff-0000-0000000000000000" Rating="1" UseFav="true" PGroup="11" PType="3" RGR="21e00013-023a-09bb-ffff372fc64f71ac" />
+		</C>
+		<C Type="LoxCaption" V="179" U="21e00015-0226-448d-ffffe5d7a05f3ee2" Title="Schaltschränke" Cl="0,0,0" WF="16384" CaptionType="37" SubType="37">
+			<C Type="LoxCaption" V="179" U="21e00016-020e-b62a-ffff88d07757f785" Title="Schaltschrank" Cl="0,0,0" WF="16384" CaptionType="38" SubType="38">
+				<IoData />
+			</C>
+		</C>
+		<C Type="ConstantCaption" V="179" U="21e00017-0399-9707-ffff7364da071b6b" Title="Konstanten" WF="16384" />
+		<C Type="MemoryCaption" V="179" U="21e00018-0251-276e-ffffd8fb4499bac6" Title="Merker" WF="16384" />
+		<C Type="ModeCaption" V="179" U="21e00019-03c3-14be-ffff88a62bbc8299" Title="Betriebsmodi" WF="16384">
+			<C Type="Mode" V="179" U="00000000-0000-0001-1500000000000000" Title="Feiertag" Cl="0,0,0" Nio="2" WF="16384">
+				<Co K="I" U="21e0001a-02ed-09e7-ffffe18fc728a6b2" />
+				<Co K="Q" U="21e0001b-009a-1f28-ffff4f91c222339f" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-0002-1500000000000000" Title="Urlaub" Cl="0,0,0" Nio="2" WF="16384" Mode="1">
+				<Co K="I" U="21e0001c-0018-8e27-ffff5181cc96af0e" />
+				<Co K="Q" U="21e0001d-0398-6a93-ffffa50a0f900bb1" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-0003-1500000000000000" Title="Freier Tag/Schulferien" Cl="0,0,0" Nio="2" WF="16384" Mode="2">
+				<Co K="I" U="21e0001e-0248-48a0-ffffe2a83af036d5" />
+				<Co K="Q" U="21e0001f-037c-7a26-ffff3be74263b26c" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-0004-1500000000000000" Title="Montag" Nio="2" WF="16384" Mode="3">
+				<Co K="I" U="21e00020-038b-8202-ffff296b221d4a60" />
+				<Co K="Q" U="21e00021-003c-c14a-ffff4ff7a4aabcdf" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-0005-1500000000000000" Title="Dienstag" Nio="2" WF="16384" Mode="4">
+				<Co K="I" U="21e00022-0032-7c45-ffff60888a922f27" />
+				<Co K="Q" U="21e00023-0197-c293-ffffd3a8dbcea961" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-0006-1500000000000000" Title="Mittwoch" Nio="2" WF="16384" Mode="5">
+				<Co K="I" U="21e00024-01fb-fb9b-fffff110ba4d0105" />
+				<Co K="Q" U="21e00025-004c-c46e-ffffef017424c894" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-0007-1500000000000000" Title="Donnerstag" Nio="2" WF="16384" Mode="6">
+				<Co K="I" U="21e00026-02c9-cd8b-ffff8cc455be4c48" />
+				<Co K="Q" U="21e00027-0135-5da0-ffffe77349be661b" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-0008-1500000000000000" Title="Freitag" Nio="2" WF="16384" Mode="7">
+				<Co K="I" U="21e00028-0118-1b0c-ffffb98b458a8d3d" />
+				<Co K="Q" U="21e00029-0247-daf5-ffff74951ad283a8" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-0009-1500000000000000" Title="Samstag" Cl="0,0,0" Nio="2" WF="16384" Mode="8">
+				<Co K="I" U="21e0002a-0090-5e63-ffffb927a180f321" />
+				<Co K="Q" U="21e0002b-0316-7c5d-ffffffedcaef2dc9" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-000a-1500000000000000" Title="Sonntag" Cl="0,0,0" Nio="2" WF="16384" Mode="9">
+				<Co K="I" U="21e0002c-0195-7ef0-ffffb8f4123f9d69" />
+				<Co K="Q" U="21e0002d-0333-a136-ffff736947fd745f" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-000b-1500000000000000" Title="Heizperiode" Nio="2" WF="16384" Mode="10">
+				<Co K="I" U="21e0002e-020a-e849-fffff4eb2c5d99ae" />
+				<Co K="Q" U="21e0002f-0040-db20-ffff81506b7cf050" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="Mode" V="179" U="00000000-0000-000c-1500000000000000" Title="Kühlperiode" Nio="2" WF="16384" Mode="11">
+				<Co K="I" U="21e00030-03b1-b701-ffff431e7f78c649" />
+				<Co K="Q" U="21e00031-02d2-16ac-fffff662824f8f06" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+		</C>
+		<C Type="CalendarCaption" V="179" U="21e00032-031a-1d5d-ffff858f992fdfee" Title="Betriebszeiten" WF="16384">
+			<C Type="CalendarEntry" V="179" U="21e00033-0387-18c2-ffff8ea15c262a3a" Title="Heizperiode" Nio="2" WF="16384" CalType="10" Mode="4" Month="10" Day="1" Month2="4" Day2="30" WeekDayInMonth="1">
+				<Co K="I" U="21e00034-00f9-0659-ffff3da3fa047ce7" />
+				<Co K="Q" U="21e00035-0078-1f8c-ffffb4016d3a439d" />
+			</C>
+			<C Type="CalendarEntry" V="179" U="21e00036-01fd-19d4-ffffb336ed118363" Title="Kühlperiode" Nio="2" WF="16384" CalType="11" Mode="4" Month="5" Day="1" Month2="9" Day2="30" WeekDayInMonth="1">
+				<Co K="I" U="21e00037-0042-8279-ffffaed46aba695d" />
+				<Co K="Q" U="21e00038-038e-b821-ffff3cc919b36ba3" />
+			</C>
+		</C>
+		<C Type="RemoteControls" V="179" U="21e00039-037c-7d6d-ffffc836eaf378c1" Title="Fernbedienungen" WF="16384" />
+		<C Type="TimeCaption" V="179" U="21e0003a-0017-c63c-ffff6ac38761516e" Title="Zeitfunktionen" Cl="0,0,0" WF="16384">
+			<C Type="Day2009" V="179" U="21e0003b-00ca-5d4d-ffffc4cee536ef3c" Title="Tage seit 2009" Nio="1" WF="16384">
+				<Co K="Q" U="21e0003c-0207-d5b1-ffff324c8e78fb20" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Year" V="179" U="21e0003d-033e-cb5d-ffffecdb9b169e65" Title="Jahr" Nio="1" WF="16384">
+				<Co K="Q" U="21e0003e-03a6-aa9d-ffff56f98be08714" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Month" V="179" U="21e0003f-03e5-da43-ffffecb688d30533" Title="Monat" Nio="1" WF="16384">
+				<Co K="Q" U="21e00040-023a-6dda-ffff54f3b4729452" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Day" V="179" U="21e00041-0233-8ffd-ffff6ca5791a7eac" Title="Tag" Nio="1" WF="16384">
+				<Co K="Q" U="21e00042-022f-95fa-ffffcbadf564933c" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="DayOfWeek" V="179" U="21e00043-01c4-d5e1-ffff79ca36dd5b22" Title="Wochentag" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00044-037f-80db-ffff3add5bc8d3ca" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Calendar" V="179" U="21e00045-028f-85f0-ffff47508cfc7ef7" Title="Aktive Betriebszeit" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00046-003e-758d-ffffcfa6ca42c8b9" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Time" V="179" U="21e00047-035a-2b9d-ffffbf6e15f9ee13" Title="Minuten seit Mitternacht" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00048-00b2-1151-ffff6c0090695c1d" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Hour" V="179" U="21e00049-0303-7e25-ffff040d7868a5e7" Title="Stunde" Nio="1" WF="16384">
+				<Co K="Q" U="21e0004a-02e2-8b44-ffff90f0622da11f" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Minute" V="179" U="21e0004b-037e-bc9e-ffffd15f6f77a392" Title="Minuten" Nio="1" WF="16384">
+				<Co K="Q" U="21e0004c-03ba-7630-ffffe4c7db135520" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Second" V="179" U="21e0004d-0098-92f5-ffffdc7ddf5a1a3d" Title="Sekunden" Nio="1" WF="16384">
+				<Co K="Q" U="21e0004e-0081-3617-ffffef70aad32502" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="SecondsBoot" V="179" U="21e0004f-002d-c954-fffffd846d0b7781" Title="Sekunden seit Systemstart" Nio="1" WF="16384">
+				<Co K="Q" U="21e00050-03c0-f35d-ffffa26314881c12" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Sunrise" V="179" U="21e00051-01a2-b524-ffffe768206d45a0" Title="Zeit des Sonnenaufgangs" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00052-028f-e318-ffff5d77d96d6273" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Sunset" V="179" U="21e00053-02d0-34a2-ffff4e0f90e32db3" Title="Zeit des Sonnenuntergangs" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00054-036e-724e-ffff5475e9840db0" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Daylight" V="179" U="21e00055-0088-90ee-ffff7917f6f6beea" Title="Tageslicht" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00056-02bb-c2c4-fffff693f43ce47b" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Daylight2" V="179" U="21e00057-0342-9925-ffff1235d0605489" Title="Tageslicht 30Min" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00058-00d9-7ab5-ffff3043cd440608" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Morningtwilight" V="179" U="21e00059-02ff-8fef-ffff893a0baaf0af" Title="Zeit der Morgendämmerung" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e0005a-0331-d3f0-ffff1e40f0a6dd3e" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Eveningtwilight" V="179" U="21e0005b-02d6-a31b-ffff83d8330e4bf6" Title="Zeit der Abenddämmerung" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e0005c-0207-9e30-ffff03d3de678b42" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="SunAltitude" V="179" U="21e0005d-003a-1289-ffff456401d291af" Title="Sonnenhöhe" Nio="1" WF="16384">
+				<Co K="Q" U="21e0005e-02c1-413a-ffff29b8606215b9" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="SunAzimuth" V="179" U="21e0005f-0337-2eef-ffff6cb50b2b3388" Title="Sonnenrichtung" Nio="1" WF="16384">
+				<Co K="Q" U="21e00060-01b7-2a3e-ffff3ceb6c74904c" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="StartPulse" V="179" U="21e00061-035e-bc4e-ffff3b87949401b5" Title="Startimpuls" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00062-0066-1cf2-ffffb02d3983048d" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="ImpulseYear" V="179" U="21e00063-0356-fd9e-ffff3a154884580e" Title="Jahresimpuls" Nio="1" WF="16384">
+				<Co K="Q" U="21e00064-0307-7d5a-ffff31d60e1c8b8b" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="ImpulseMonth" V="179" U="21e00065-00d4-d00b-ffffe0d3f110d188" Title="Monatsimpuls" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00066-0083-7c0e-ffff0d1178fbeff7" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="ImpulseDay" V="179" U="21e00067-02f5-7dc2-ffff21ef678f8741" Title="Tagesimpuls" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00068-01ed-1b5b-ffffcd060539835c" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="ImpulseHour" V="179" U="21e00069-017c-9e46-ffffd06c34ae1125" Title="Stundenimpuls" Nio="1" WF="16384">
+				<Co K="Q" U="21e0006a-0142-bae4-ffff9e51839cc186" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="ImpulseMinute" V="179" U="21e0006b-00f6-55b2-fffff579f87c9adf" Title="Minutenimpuls" Nio="1" WF="16384">
+				<Co K="Q" U="21e0006c-03f4-f026-ffff047831496412" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="ImpulseSecond" V="179" U="21e0006d-00dd-1d8a-ffff1ab8b6821f2b" Title="Sekundenimpuls" Nio="1" WF="16384">
+				<Co K="Q" U="21e0006e-03bf-01fe-ffff73f8d6aac93d" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="ImpulseSunrise" V="179" U="21e0006f-015d-a2db-ffff624605a6a1e7" Title="Impuls bei Sonnenaufgang" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00070-0271-6b46-ffffe2c916a409cc" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="ImpulseSunset" V="179" U="21e00071-0180-1c70-ffffde0ad74817cb" Title="Impuls bei Sonnenuntergang" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00072-016c-a761-ffffd4192b846df4" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="ImpulseMorningtwilight" V="179" U="21e00073-03d6-082e-ffff988186c55d00" Title="Impuls bei Morgendämmerung" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00074-00ef-c74d-ffff49ee2b7d8ca5" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="ImpulseEveningtwilight" V="179" U="21e00075-00fd-e502-ffff77e28cabc84d" Title="Impuls bei Abenddämmerung" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e00076-028c-4ad9-ffffbabdc9fe1309" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="DateTime" V="179" U="21e00077-0231-510e-ffffb07969313f05" Title="Unix-Zeitstempel" Nio="1" WF="16384">
+				<Co K="Q" U="21e00078-025a-96d0-ffff9e6ba613cf1a" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="NightTime" V="179" U="21e00079-0169-7837-ffff6b571ddb8e91" Title="Nacht" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e0007a-0186-47bf-ffff77f172d26583" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="Week" V="179" U="21e0007b-0081-9abd-ffff7e54130303c1" Title="Woche" Cl="0,0,0" Nio="1" WF="16384">
+				<Co K="Q" U="21e0007c-0075-4623-ffff09d48e0ace8c" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+		</C>
+		<C Type="LoxCaption" V="179" U="21e0007d-00e4-6da1-ffffc4e545ed2b07" Title="Push-Benachrichtigungen: Registrierte Geräte" Cl="0,0,0" WF="16384" CaptionType="28" SubType="28" />
+		<C Type="LoxCaption" V="179" U="21e0007e-0205-2e2d-ffffd7439806b5de" Title="Trusts" Cl="0,0,0" WF="16384" CaptionType="19" SubType="19" />
+		<C Type="LoxCaption" V="179" U="21e0007f-01e7-fe26-ffff17f99ac3aa20" Title="Benutzer und Berechtigungen" Cl="0,0,0" WF="16384" CaptionType="20" SubType="20">
+			<C Type="UserCaption" V="179" U="21e00080-0057-e92b-ffffb508104c0164" Title="Benutzer" WF="16384">
+				<C Type="User" V="179" U="21e00081-00f9-3a45-ffffff3733f143a9" Title="admin" WF="16384" Main="true" IDS="" FiN="" LaN="" Ema="" Phn="" AppGroup="1" UsR="-1" UsRnA="1664" iBtnArr="" CodeArr="" NFCArr="" NFCNArr="" LastEdit="567860400">
+					<HP H="" Sc="-2" S="" Alg="1" />
+					<HP H="" Sc="-2" S="" Alg="1" />
+				</C>
+			</C>
+			<C Type="UserGroupCaption" V="179" U="21e00082-033c-8e77-ffffd2f2ede2391d" Title="Benutzergruppen" WF="16384">
+				<C Type="UserGroup" V="179" U="21e00094-008e-9084-ffff591d14c63454" Title="Benutzer" WF="16384" Rights="129" User="" UserGroups="" TMR="21e00092-01ec-aebd-ffff18d6c077b64d">
+					<PH NUM="2">
+						<PRM REF="21e00087-0338-0e9b-ffff7d903bfdd99e" ACT="3" />
+						<PRM REF="21e0008a-0275-4274-ffff866fae12fae8" ACT="3" />
+					</PH>
+				</C>
+				<C Type="UserGroup" V="179" U="21e00095-017d-f992-ffff0f3e552a96cd" Title="Niemand" WF="16384" UgType="3" User="" UserGroups="" TMR="21e00092-01ec-aebd-ffff18d6c077b64d" />
+				<C Type="UserGroup" V="179" U="21e00096-03cc-7fcb-ffff9093994c073b" Title="Vollzugriff" WF="16384" Rights="-1" UgType="4" User="21e00081-00f9-3a45-ffffff3733f143a9" UserGroups="" TMR="21e00092-01ec-aebd-ffff18d6c077b64d" />
+			</C>
+			<C Type="LoxCaption" V="179" U="21e00083-0066-b114-ffffacbfbc4b819a" Title="Berechtigungsgruppen" Cl="0,0,0" WF="20480" CaptionType="13" SubType="13">
+				<C Type="RightGroup" V="179" U="21e00009-0251-7df6-ffff436469906e2e" Title="Nicht zugeordnet" Cl="0,0,0" WF="16384" GT="2" MG="" />
+				<C Type="RightGroup" V="179" U="21e0000b-0376-315e-ffffcf352720d12f" Title="Technik" Cl="0,0,0" WF="16384" GT="2" MG="" />
+				<C Type="RightGroup" V="179" U="21e0000d-0357-634a-ffff153c801f0c67" Title="Elektrofahrzeug" Cl="0,0,0" WF="16384" GT="2" MG="" />
+				<C Type="RightGroup" V="179" U="21e0000f-031f-f756-ffff1f5cb5d242e1" Title="Energie" Cl="0,0,0" WF="16384" GT="2" MG="" />
+				<C Type="RightGroup" V="179" U="21e00011-0316-6585-ffffd5066137ea92" Title="Nicht zugeordnet" Cl="0,0,0" WF="16384" GT="1" MG="" />
+				<C Type="RightGroup" V="179" U="21e00013-023a-09bb-ffff372fc64f71ac" Title="Garage" Cl="0,0,0" WF="16384" GT="1" MG="" />
+			</C>
+			<C Type="LoxCaption" V="179" U="21e00084-001e-f82f-ffff08c96b00550b" Title="Rechte" Cl="0,0,0" WF="16384" CaptionType="12" SubType="12">
+				<C Type="Permission" V="179" U="21e00085-03eb-a6e7-ffffa46b667dbe08" Title="LOXONE Config" Cl="0,0,0" WF="16384" PT="1" />
+				<C Type="Permission" V="179" U="21e00086-036a-e36b-ffffd59fca655da1" Title="FTP" Cl="0,0,0" WF="16384" PT="2" />
+				<C Type="Permission" V="179" U="21e00087-0338-0e9b-ffff7d903bfdd99e" Title="Webseite/Apps" Cl="0,0,0" WF="16384" PT="3" />
+				<C Type="Permission" V="179" U="21e00088-0127-5cb6-ffff3716260dfddd" Title="Betriebszeiten" Cl="0,0,0" WF="16384" PT="4" />
+				<C Type="Permission" V="179" U="21e00089-02b6-5d59-ffff7dbe86b13af3" Title="Automatik Designer und Szenen" Cl="0,0,0" WF="16384" PT="5" />
+				<C Type="Permission" V="179" U="21e0008a-0275-4274-ffff866fae12fae8" Title="Visualisierung ändern" Cl="0,0,0" WF="16384" PT="6" />
+				<C Type="Permission" V="179" U="21e0008b-030d-4101-ffff2e4ad9291e69" Title="Benutzer und Berechtigungen verwalten" Cl="0,0,0" WF="16384" PT="7" />
+				<C Type="Permission" V="179" U="21e0008c-029e-4bde-ffffa1cf9931459a" Title="Miniserver Update" Cl="0,0,0" WF="16384" PT="8" />
+				<C Type="Permission" V="179" U="21e0008d-00f4-8900-ffff495e064ee9eb" Title="Eigene Kennwörter ändern" Cl="0,0,0" WF="16384" PT="9" />
+				<C Type="Permission" V="179" U="21e0008e-0224-f99f-ffff14eb47c4a995" Title="Miniserver Backup" Cl="0,0,0" WF="16384" PT="10" />
+				<C Type="Permission" V="179" U="21e0008f-0341-afef-ffff3469172efa27" Title="Systemmeldungen" Cl="0,0,0" WF="16384" PT="11" />
+				<C Type="Permission" V="179" U="21e00090-0065-cac3-ffffa2972de83338" Title="Zutrittsmittel" Cl="0,0,0" WF="16384" PT="12" />
+			</C>
+		</C>
+		<C Type="LoxCaption" V="179" U="21e00091-0269-353a-fffffa38a52b7ec9" Title="Zutrittszeiten" Cl="0,0,0" WF="16384" CaptionType="11" SubType="11">
+			<C Type="SwitchingTimer" V="179" U="21e00092-01ec-aebd-ffff18d6c077b64d" Title="Immer" Cl="0,0,0" WF="16384" M="3" N="7" Modes="00000000-0000-0004-1500000000000000,00000000-0000-0005-1500000000000000,00000000-0000-0006-1500000000000000,00000000-0000-0007-1500000000000000,00000000-0000-0008-1500000000000000,00000000-0000-0009-1500000000000000,00000000-0000-000a-1500000000000000" FIX="1">
+				<Entry To="1440" V="1" />
+				<Entry To="1440" Ix="1" V="1" />
+				<Entry To="1440" Ix="2" V="1" />
+				<Entry To="1440" Ix="3" V="1" />
+				<Entry To="1440" Ix="4" V="1" />
+				<Entry To="1440" Ix="5" V="1" />
+				<Entry To="1440" Ix="6" V="1" />
+			</C>
+			<C Type="SwitchingTimer" V="179" U="21e00093-005c-e64c-ffff22a0e52fad8c" Title="Nie" Cl="0,0,0" WF="16384" M="3" Modes="00000000-0000-0004-1500000000000000,00000000-0000-0005-1500000000000000,00000000-0000-0006-1500000000000000,00000000-0000-0007-1500000000000000,00000000-0000-0008-1500000000000000,00000000-0000-0009-1500000000000000,00000000-0000-000a-1500000000000000" FIX="2" />
+		</C>
+		<C Type="WeatherServer" V="179" U="21e00099-01d0-8279-ffff9cf29e74de99" Title="Wetterserver " Cl="0,0,0" WF="16384" SType="0" Address="http://weather.loxone.com:6066" EnableSys="true" VisuUUID="21e00097-0157-e0cf-ffff0354994c04ed" SpStates="21e00098-01d2-e53e-fffffe106ed89b19">
+			<IoData />
+			<C Type="WeatherData" IName="WDC34" V="179" U="21e0009a-017c-de87-ffff67d265cecbcb" Title="Sonnenschein" Nio="1" WF="16384" WType="34" SLs="600" SLw="120">
+				<Co K="AQ" U="21e0009b-0354-ddc9-ffff5ffadd06936d" />
+				<Display StateOnly="true" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="WeatherData" IName="WDC1" V="179" U="21e0009c-024c-0853-ffff355adf10b1ae" Title="Temperatur" Nio="1" WF="16384" WType="1" SLs="600" SLw="120">
+				<Co K="AQ" U="21e0009d-0033-1463-ffff653b8990ef6d" />
+				<Display Unit="&lt;v.1&gt;°" StateOnly="true" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="WeatherData" IName="WDC3" V="179" U="21e0009e-0205-4401-ffff789d4d3f9905" Title="Relative Luftfeuchte" Nio="1" WF="16384" WType="3" SLs="600" SLw="120">
+				<Co K="AQ" U="21e0009f-00f0-ad21-ffffd58d5f03759b" />
+				<Display Unit="&lt;v&gt;%" StateOnly="true" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="WeatherData" IName="WDC4" V="179" U="21e000a0-0220-1da5-ffffd3930762f840" Title="Windgeschwindigkeit" Nio="1" WF="16384" WType="4" SLs="600" SLw="120">
+				<Co K="AQ" U="21e000a1-01c0-b4e2-ffff9bac487b6a73" />
+				<Display Unit="&lt;v&gt;km/h" StateOnly="true" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="WeatherData" IName="WDC5" V="179" U="21e000a2-0302-09cb-ffffed6b89de08c7" Title="Windrichtung" Nio="1" WF="16384" WType="5" SLs="600" SLw="120">
+				<Co K="AQ" U="21e000a3-0367-0dba-ffff304c92366699" />
+				<Display Unit="&lt;v.1&gt;°" StateOnly="true" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="WeatherData" IName="WDC7" V="179" U="21e000a4-01d6-421e-ffff4bf228b3d896" Title="Strahlung Absolut" Nio="1" WF="16384" WType="7" SLs="600" SLw="120">
+				<Co K="AQ" U="21e000a5-01c5-c63e-ffff90d1290efd12" />
+				<Display Unit="&lt;v&gt;W/m²" StateOnly="true" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="WeatherData" IName="WDC9" V="179" U="21e000a6-008d-2bcf-ffff26c4c467976f" Title="Niederschlag" Nio="1" WF="16384" WType="9" SLs="600" SLw="120">
+				<Co K="AQ" U="21e000a7-035e-6b82-ffffa4d261f2a3c3" />
+				<Display Unit="&lt;v.1&gt;mm" StateOnly="true" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="WeatherData" IName="WDC11" V="179" U="21e000a8-005d-79ed-ffff5dc463e7e395" Title="Luftdruck" Nio="1" WF="16384" WType="11" SLs="600" SLw="120">
+				<Co K="AQ" U="21e000a9-031f-076e-ffffc6a003be8dc9" />
+				<Display Unit="&lt;v&gt;hPa" StateOnly="true" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="WeatherData" IName="WDC26" V="179" U="21e000aa-02d0-c2f8-ffff55dc2c6bea94" Title="Gefühlte Temperatur" Nio="1" WF="16384" WType="26" SLs="600" SLw="120">
+				<Co K="AQ" U="21e000ab-03de-4555-ffffca4b430a29c9" />
+				<Display Unit="&lt;v.1&gt;°" StateOnly="true" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+			<C Type="WeatherData" IName="WDC35" V="179" U="21e000ac-0140-ede1-ffff4e5e8e537da1" Title="Feinstaubbelastung" Nio="1" WF="16384" WType="35" SLs="600" SLw="120">
+				<Co K="AQ" U="21e000ad-01a5-a5db-ffff36fea76a2fc1" />
+				<Display Unit="&lt;v.1&gt;μg/m³" StateOnly="true" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+			</C>
+		</C>
+		<C Type="LoxCaption" V="179" U="21e000ae-02e2-9bc8-ffffdc2c12291101" Title="Netzwerkgeräte" Cl="0,0,0" WF="20480" CaptionType="6" SubType="6" />
+		<C Type="LoxCaption" V="179" U="21e000af-005d-f346-ffffd7cb915306dc" Title="Audio" Cl="0,0,0" WF="16384" CaptionType="14" SubType="14" />
+		<C Type="GlobalStates" V="179" U="21e000b9-017a-2b34-ffff20c245c461dd" Title="Systemvariablen" Cl="0,0,0" WF="16384" SpStates="21e000b0-02f5-b0c4-ffffae110bf3b8c0,21e000b1-01ee-28d8-ffff4356cff726e7,21e000b2-00d3-9b80-fffff4ce704a796f,21e000b3-02a8-f9a2-ffffebaf6d5d6e5e,21e000b4-0124-2174-ffff5fbfd77c4b92,21e000b5-0032-28ca-ffff65d99833aa84,21e000b6-0009-db36-ffffeaac25555df7,21e000b7-037f-8c7d-ffff462ae540612b,21e000b8-02a0-f554-ffff01b739557eaf">
+			<C Type="SysVar" IName="SYS1" V="179" U="21e000ba-033f-a524-ffff8a498b3f2fc8" Title="Außentemperatur" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SourceValHigh="10" DestValHigh="10" MinVal="-1000" MaxVal="1000">
+				<Co K="AI" U="21e000bb-010b-9748-ffff00de2d51ff46" />
+				<Co K="AQ" U="21e000bc-03c7-edc6-fffff28395b9bb5e" />
+				<Co K="Q" U="21e000bd-00c3-2ab3-ffffdff80a47546e" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v.1&gt;°" StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS2" V="179" U="21e000be-01b5-a571-ffff1923ea7cc4ed" Title="Außenluftfeuchtigkeit" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="1" SourceValHigh="10" DestValHigh="10" MinVal="-1000" MaxVal="1000">
+				<Co K="AI" U="21e000bf-0313-b012-ffff381c3f87f224" />
+				<Co K="AQ" U="21e000c0-01c1-d205-ffff87603bdcb59a" />
+				<Co K="Q" U="21e000c1-01d3-d71c-ffff63ceb8700e38" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v.1&gt;%" StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS3" V="179" U="21e000c2-01a7-256c-ffffc391adeb0ebb" Title="Windgeschwindigkeit" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="2" SourceValHigh="10" DestValHigh="10" MinVal="-1000" MaxVal="1000">
+				<Co K="AI" U="21e000c3-0382-ae40-ffff162cf50bf25f" />
+				<Co K="AQ" U="21e000c4-02d9-56f3-ffff3384570eee3b" />
+				<Co K="Q" U="21e000c5-03c8-d56f-ffffd11248780e6d" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v&gt;km/h" StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS4" V="179" U="21e000c6-00ab-235f-ffff398750387cf1" Title="Sonnenschein" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="3" SourceValHigh="10" DestValHigh="10" MinVal="-1000" MaxVal="1000">
+				<Co K="AI" U="21e000c7-034c-0a24-ffff36fcecf56969" />
+				<Co K="AQ" U="21e000c8-022d-e83e-ffff0f889443b735" />
+				<Co K="Q" U="21e000c9-0151-4ad6-ffffe65f5f04f16f" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS5" V="179" U="21e000ca-0247-5d66-ffffb115c2699b16" Title="Erwartete Solarstrahlung 12h" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="4" MinVal="-1000" MaxVal="1000" SourceValHigh="10" DestValHigh="10" source="21e00099-01d0-8279-ffff9cf29e74de99">
+				<Co K="AI" U="21e000cb-00a7-95fc-ffff1ba596327821" />
+				<Co K="AQ" U="21e000cc-0299-c6fb-ffff8ce5adb38cbe" />
+				<Co K="Q" U="21e000cd-01ea-0847-ffffda8a98608ed1" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v&gt;Wh/m²" StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS6" V="179" U="21e000ce-00a1-7a38-ffff2d77b8c3ce87" Title="Erwartete Solarstrahlung 24h" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="5" MinVal="-1000" MaxVal="1000" SourceValHigh="10" DestValHigh="10" source="21e00099-01d0-8279-ffff9cf29e74de99">
+				<Co K="AI" U="21e000cf-02a0-d943-ffffe00e7ca98835" />
+				<Co K="AQ" U="21e000d0-0166-183e-fffff58daef3143a" />
+				<Co K="Q" U="21e000d1-0254-2f0b-ffff9865f7789cf6" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v&gt;Wh/m²" StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS7" V="179" U="21e000d2-01af-29d7-ffff11ce496ff57a" Title="Internetverbindung" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="6" MinVal="-1000" MaxVal="1000" SourceValHigh="10" DestValHigh="10" SpStates="21e000d3-01b3-9aec-ffffbcdc9e6bac90" OM="false" source="21e000d2-01af-29d7-ffff11ce496ff57a">
+				<Co K="AI" U="21e000d4-0136-183d-ffff9c8193c7f8e2" />
+				<Co K="AQ" U="21e000d5-038e-f678-ffffdace44733e70" />
+				<Co K="Q" U="21e000d6-0113-f7ad-ffffdb43cb1b3ae5" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS8" V="179" U="21e000d7-0035-eadf-ffff3c4b50d1cff4" Title="Regen" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="7" SourceValHigh="10" DestValHigh="10" MinVal="-1000" MaxVal="1000">
+				<Co K="AI" U="21e000d8-00e0-0f56-ffff62f71e87aec5" />
+				<Co K="AQ" U="21e000d9-01a1-2d5a-ffff3319d3f1da45" />
+				<Co K="Q" U="21e000da-009a-28dc-ffffef4c46145728" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS9" V="179" U="21e000db-02df-898c-fffff093a33139f1" Title="Erwartete Feinstaubbelastung" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="8" MinVal="-1000" MaxVal="1000" SourceValHigh="10" DestValHigh="10" Fch="24" source="21e00099-01d0-8279-ffff9cf29e74de99">
+				<Co K="AI" U="21e000dc-013f-bf63-ffff92ba2b924f1e" />
+				<Co K="AQ" U="21e000dd-00fd-d1f4-fffff98ae0e0b64b" />
+				<Co K="Q" U="21e000de-0134-bf7b-ffffe38cedf5dc87" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v.1&gt;μg/m³" StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS10" V="179" U="21e000df-031f-8ca5-ffffe7d756cb0c9f" Title="Erwarteter Niederschlag" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="9" MinVal="-1000" MaxVal="1000" SourceValHigh="10" DestValHigh="10" Fch="24" source="21e00099-01d0-8279-ffff9cf29e74de99">
+				<Co K="AI" U="21e000e0-0162-7bea-ffffb583a957f64b" />
+				<Co K="AQ" U="21e000e1-027e-6295-ffffdcb4cf725099" />
+				<Co K="Q" U="21e000e2-02c0-1f7e-ffff2f86f23acf19" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v&gt;mm" StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS11" V="179" U="21e000e3-0361-0532-ffff5185023c7263" Title="Erwartete Solarstrahlung" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="10" MinVal="-1000" MaxVal="1000" SourceValHigh="10" DestValHigh="10" Fch="24" source="21e00099-01d0-8279-ffff9cf29e74de99">
+				<Co K="AI" U="21e000e4-035a-31cc-ffff0edac5eb978d" />
+				<Co K="AQ" U="21e000e5-02f8-4a6b-ffff55bfa56da4b9" />
+				<Co K="Q" U="21e000e6-02f0-3156-ffff180ab8183894" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v&gt;Wh/m²" StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS12" V="179" U="21e000e7-0130-a22f-ffff245cc40a82c2" Title="Systemstatus" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="11" MaxVal="4" SourceValHigh="10" DestValHigh="10" source="21e000e7-0130-a22f-ffff245cc40a82c2">
+				<Co K="AI" U="21e000e8-00bb-4db7-ffff85076abbe37e" />
+				<Co K="AQ" U="21e000e9-014d-7aee-ffff2eaebd24d9b8" />
+				<Co K="Q" U="21e000ea-0024-6559-fffff10d56702707" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v&gt;" StateOnly="true" />
+			</C>
+			<C Type="SysVar" IName="SYS13" V="179" U="21e000eb-00f2-c13c-ffff63208332a5e8" Title="Erwartete durchschnittliche Außentemperatur 48h" Cl="0,0,0" Nio="3" EU="1" WF="6307840" SubType="12" SourceValHigh="10" DestValHigh="10" source="21e00099-01d0-8279-ffff9cf29e74de99" MinVal="-1000" MaxVal="1000">
+				<Co K="AI" U="21e000ec-025c-3c5f-ffff1e43a09f6aa3" />
+				<Co K="AQ" U="21e000ed-0251-43ad-ffff31927d22fcfe" />
+				<Co K="Q" U="21e000ee-014e-0600-ffffcf5292a78c67" />
+				<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v.1&gt;°C" StateOnly="true" />
+			</C>
+		</C>
+		<C Type="MessageCenter" V="179" U="21e000f0-002b-588b-ffffce238ad08411" Title="Systemstatus" Cl="0,0,0" WF="20480" SpStates="21e000ef-0005-d599-ffffba2abf381baa">
+			<IoData />
+		</C>
+		<C Type="Devicemonitor" V="179" U="21e000f2-02e0-f433-ffffe7b19608d54a" Title="DeviceMonitor" Cl="0,0,0" WF="20480" SpStates="21e000f1-0174-71e1-ffff427ae4717208">
+			<IoData />
+		</C>
+		<C Type="AutoPilot" V="179" U="21e000f5-0114-85f9-ffff34c69a881b45" Title="Automatik-Regeln" Cl="0,0,0" Nio="2" WF="20480" SpStates="21e000f3-0109-10e7-ffffa98c0eb8acbf,21e000f4-0395-7c04-ffff0c585251a5aa">
+			<Co K="Input" U="21e000f6-0073-2e2f-00ff260eae077617" />
+			<Co K="output" U="21e000f7-0322-61f5-01fff348887bb164" />
+		</C>
+		<C Type="LoxLIVE" TId="LoxLIVE_2" V="179" U="21e000f8-018e-23c1-ffffa19bde65ff3e" Title="Miniserver" WF="16400" Miniserver="2" CycleUserProt="-1" SwitchBoardRow="1" SwitchBoardPos="1" ExtAddr="connect.loxonecloud.com" IntAddr="" IntAddr6="" ExP="80" ExP2="443" Pause="10" RxTimeout="1000" BaseID="-1" Serial="504F94A00000" Installation="" SwitchBoard="Schaltschrank" SwBU="21e00016-020e-b62a-ffff88d07757f785" RefAS="00000000-0000-0000-0000000000000000" HoN="">
+			<IoData />
+			<C Type="InputCaption" V="179" U="21e000f9-011d-0e13-ffffa867fd9bdcad" Title="Digitale Eingänge" WF="16384">
+				<C Type="DigitalIn" IName="I1" V="179" U="21e000fa-02b6-4211-ffff04c92bee8fc9" Title="Eingang 1" Nio="2" WF="16384" MinTime="50">
+					<Co K="Q" U="21e000fb-000e-ecf6-00ffca39cdf03bff" />
+					<Co K="Qe" U="21e000fc-0383-aadc-01ffb55d8aef9068" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="DigitalIn" IName="I2" V="179" U="21e000fd-03cc-94a6-ffffad812eb91fe4" Title="Eingang 2" Nio="2" WF="16384" MinTime="50">
+					<Co K="Q" U="21e000fe-02eb-b508-00ff459a1b70d2f9" />
+					<Co K="Qe" U="21e000ff-0320-116f-01ff0ebca73af94b" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="DigitalIn" IName="I3" V="179" U="21e00100-0162-cfcb-ffffdf5319e2924b" Title="Eingang 3" Nio="2" WF="16384" MinTime="50">
+					<Co K="Q" U="21e00101-0165-6d95-00ff50c901f554f8" />
+					<Co K="Qe" U="21e00102-03c1-1959-01ff0f9d39a5cff3" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="DigitalIn" IName="I4" V="179" U="21e00103-0197-58df-ffff3f731b653339" Title="Eingang 4" Nio="2" WF="16384" MinTime="50">
+					<Co K="Q" U="21e00104-0182-ff54-00ffdeab6dcd7c77" />
+					<Co K="Qe" U="21e00105-0174-8923-01ffea51b0d8efc5" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="DigitalIn" IName="I5" V="179" U="21e00106-01dd-5462-ffff3324ded6f0b3" Title="Eingang 5" Nio="2" WF="16384" MinTime="50">
+					<Co K="Q" U="21e00107-0245-5a30-00ffbd9024658374" />
+					<Co K="Qe" U="21e00108-01ec-8413-01ff59adeeee1de9" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="DigitalIn" IName="I6" V="179" U="21e00109-0214-6755-ffff3af73f801e50" Title="Eingang 6" Nio="2" WF="16384" MinTime="50">
+					<Co K="Q" U="21e0010a-02b9-47e0-00ff2ddd8888c0de" />
+					<Co K="Qe" U="21e0010b-028c-38b6-01ff026baba4913c" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="DigitalIn" IName="I7" V="179" U="21e0010c-02bb-aa7a-ffff11e5acc6afee" Title="Eingang 7" Nio="2" WF="16384" MinTime="50">
+					<Co K="Q" U="21e0010d-00ad-a61d-00ff146f792a55a1" />
+					<Co K="Qe" U="21e0010e-03e2-b552-01ff7b413cd00509" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="DigitalIn" IName="I8" V="179" U="21e0010f-0176-65ea-ffff642cdbade5ad" Title="Eingang 8" Nio="2" WF="16384" MinTime="50">
+					<Co K="Q" U="21e00110-0322-908f-00ff7826a26cc4d1" />
+					<Co K="Qe" U="21e00111-032f-d738-01ff1de91b27a5f4" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+			</C>
+			<C Type="AnalogInputCaption" V="179" U="21e00112-02a8-a475-ffffd03c0836b77b" Title="Analoge Eingänge" WF="16384">
+				<C Type="VoltageIn" IName="AI1" V="179" U="21e00113-03d6-122c-ffffef381c8c264a" Title="Spannung 1" Nio="2" WF="16384" Analog="true" SourceValHigh="10" DestValHigh="10" MaxVal="10" MinChange="0.25" MinTime="1000">
+					<Co K="AQ" U="21e00114-00ac-888e-00ffe42732b22bd1" />
+					<Co K="Q" U="21e00115-0320-f904-01ff8bfbb6f45f68" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Type="2" Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+				<C Type="VoltageIn" IName="AI2" V="179" U="21e00116-03df-7c21-ffffb5dcc724dedd" Title="Spannung 2" Nio="2" WF="16384" Analog="true" SourceValHigh="10" DestValHigh="10" MaxVal="10" MinChange="0.25" MinTime="1000">
+					<Co K="AQ" U="21e00117-00c6-06ca-00ffbfc5810289d2" />
+					<Co K="Q" U="21e00118-02a0-4539-01ff6b1be89c3d81" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Type="2" Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+				<C Type="VoltageIn" IName="AI3" V="179" U="21e00119-0141-78eb-ffffaa293ccedb2b" Title="Spannung 3" Nio="2" WF="16384" Analog="true" SourceValHigh="10" DestValHigh="10" MaxVal="10" MinChange="0.25" MinTime="1000">
+					<Co K="AQ" U="21e0011a-03cb-b8bd-00ff0a14f6111196" />
+					<Co K="Q" U="21e0011b-006e-fb19-01ffd5b6f02a5790" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Type="2" Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+				<C Type="VoltageIn" IName="AI4" V="179" U="21e0011c-0361-c9b0-ffff94a8dc1e0631" Title="Spannung 4" Nio="2" WF="16384" Analog="true" SourceValHigh="10" DestValHigh="10" MaxVal="10" MinChange="0.25" MinTime="1000">
+					<Co K="AQ" U="21e0011d-00f4-8377-00ffe0935c199381" />
+					<Co K="Q" U="21e0011e-0296-01ed-01ff5b8ecd17e17a" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Type="2" Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+			</C>
+			<C Type="OutputCaption" V="179" U="21e0011f-0155-486f-ffffbdce7d0b7e49" Title="Digitale Ausgänge" WF="16384">
+				<C Type="Actor" IName="Q1" V="179" U="21e00120-0140-23a6-ffffec3c899066fc" Title="Aktor (Relais) 1" Nio="1" WF="16384">
+					<Co K="I" U="21e00121-00df-8240-00ff16531daa38f3" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+				<C Type="Actor" IName="Q2" V="179" U="21e00122-01bf-930c-ffffa137a017b391" Title="Aktor (Relais) 2" Nio="1" WF="16384">
+					<Co K="I" U="21e00123-0073-32a3-00ff41e9ea3f9886" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+				<C Type="Actor" IName="Q3" V="179" U="21e00124-00b4-0a2b-ffffa6134382d5d6" Title="Aktor (Relais) 3" Nio="1" WF="16384">
+					<Co K="I" U="21e00125-01e4-8781-00ff472193356886" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+				<C Type="Actor" IName="Q4" V="179" U="21e00126-03f5-4edd-ffff5219a5057739" Title="Aktor (Relais) 4" Nio="1" WF="16384">
+					<Co K="I" U="21e00127-017f-8700-00ffc558ffe4d445" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+				<C Type="Actor" IName="Q5" V="179" U="21e00128-02b4-4835-ffff5fd5cef6165a" Title="Aktor (Relais) 5" Nio="1" WF="16384">
+					<Co K="I" U="21e00129-0366-44fc-00fff9f19af07219" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+				<C Type="Actor" IName="Q6" V="179" U="21e0012a-0276-e74b-ffffda25a2364efc" Title="Aktor (Relais) 6" Nio="1" WF="16384">
+					<Co K="I" U="21e0012b-0109-3665-00ff03c746333bc9" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+				<C Type="Actor" IName="Q7" V="179" U="21e0012c-0073-0a98-ffff6c5cfb6f519e" Title="Aktor (Relais) 7" Nio="1" WF="16384">
+					<Co K="I" U="21e0012d-01bf-401b-00fff019e3e4f5f5" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+				<C Type="Actor" IName="Q8" V="179" U="21e0012e-0111-6679-ffffa3c5b3030c71" Title="Aktor (Relais) 8" Nio="1" WF="16384">
+					<Co K="I" U="21e0012f-0225-33fe-00ffc30200f86188" />
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Display Unit="&lt;v.1&gt;" StateOnly="true" />
+				</C>
+			</C>
+			<C Type="OvertempShutdown" IName="TSD" V="179" U="21e00130-03ac-4083-ffff7ab6fcc55108" Title="Temperaturabschaltung" Cl="0,0,0" Nio="1" WF="20480" MinTime="10">
+				<Co K="Q" U="21e00131-032d-4a74-00ffa42de427a455" />
+				<IoData Cr="21e0000c-019b-fcac-ffff5fa17da64177" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v&gt;" StateOnly="true" />
+			</C>
+			<C Type="Online" IName="S4" V="179" U="21e00132-00a7-48ea-ffff9b6ecc0d0802" Title="Rechenleistungs-Drosselung" Cl="0,0,0" Nio="1" WF="20480" MinTime="10" EnoceanSubType="4">
+				<Co K="Q" U="21e00133-010b-2d00-00ffc5ccd89471fa" />
+				<IoData Cr="21e0000c-019b-fcac-ffff5fa17da64177" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+				<Display Unit="&lt;v&gt;" StateOnly="true" />
+			</C>
+			<C Type="VirtualInCaption" V="179" U="21e00134-0174-2b90-ffffd5bf8d6b80cf" Title="Virtuelle Eingänge" WF="16384">
+				<C Type="VirtualIn" IName="VI1" V="179" U="21e00135-00dd-06dc-ffffe18cd0644356" Title="easeelox_bridge_status" Cl="141,255,112" Nio="2" WF="16400" Analog="false" MaxVal="1" MinChange="0.5" MinTime="10" Idx="-1">
+					<Co K="Q" U="21e00136-0010-b49e-00ffdeb220e53b07" />
+					<Co K="Qm" U="21e00137-0105-66ef-01ffe17e9a7a01d5" />
+					<IoData Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Type="2" Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="VirtualIn" IName="VI2" V="179" U="21e00138-0148-8250-ffff1b80a8e00adc" Title="easeelox_state_car_connected" Cl="141,255,112" Nio="2" WF="16400" Analog="false" MaxVal="1" MinChange="0.5" MinTime="10" Idx="-1">
+					<Co K="Q" U="21e00139-0158-c072-00ffc846d0be6092" />
+					<Co K="Qm" U="21e0013a-03c2-30e2-01fffd1acdb7e8c7" />
+					<IoData Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Type="2" Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="VirtualIn" IName="VI3" V="179" U="21e0013b-00ee-8a79-ffff43dc7220e483" Title="easeelox_state_power_kw" Cl="141,255,112" Nio="2" WF="16400" Analog="true" EnVal="true" MaxVal="30" Idx="-1">
+					<Co K="Q" U="21e0013c-038e-0d77-00ff64558370fc86" />
+					<Co K="Qm" U="21e0013d-019f-3ac2-01ff4ac5a94e3741" />
+					<IoData Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Type="2" Unit="&lt;v.3&gt; kW" StateOnly="true" />
+				</C>
+				<C Type="VirtualIn" IName="VI4" V="179" U="21e0013e-0011-05b7-ffff7960eaf0feca" Title="easeelox_state_total_kwh" Cl="141,255,112" Nio="2" WF="16400" Analog="true" EnVal="true" MaxVal="10000000" Idx="-1">
+					<Co K="Q" U="21e0013f-0199-ea95-00ff0c765765bc9a" />
+					<Co K="Qm" U="21e00140-0266-29ea-01ff4db1c9bfac31" />
+					<IoData Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Type="2" Unit="&lt;v.1&gt; kWh" StateOnly="true" />
+				</C>
+				<C Type="VirtualIn" IName="VI5" V="179" U="21e00141-0111-243b-ffff0c265b0b6173" Title="easeelox_state_status_code" Cl="141,255,112" Nio="2" WF="16400" Analog="true" EnVal="true" MaxVal="99" Idx="-1">
+					<Co K="Q" U="21e00142-00ed-3bbd-00ff4f2d1d61ab44" />
+					<Co K="Qm" U="21e00143-003c-29c1-01ff39c397de81bc" />
+					<IoData Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Type="2" Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="VirtualIn" IName="VI6" V="179" U="21e00144-020c-6dd2-ffffa1b7c2148138" Title="easeelox_state_mode" Cl="141,255,112" Nio="2" WF="16400" Analog="true" EnVal="true" MaxVal="99" Idx="-1">
+					<Co K="Q" U="21e00145-00fd-db0a-00ff62b4f2610c31" />
+					<Co K="Qm" U="21e00146-0274-2f6e-01ffde6c4b0d34a4" />
+					<IoData Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Type="2" Unit="&lt;v&gt;" StateOnly="true" />
+				</C>
+				<C Type="VirtualIn" IName="VI7" V="179" U="21e00147-02e9-17c3-ffffe1ebc7dd7a38" Title="easeelox_state_release_kw" Cl="141,255,112" Nio="2" WF="16400" Analog="true" EnVal="true" MaxVal="30" Idx="-1" Desc="Easee freigegebene Leistung">
+					<Co K="Q" U="21e00148-03a5-a4df-00ff545d81afc6d7" />
+					<Co K="Qm" U="21e00149-0188-71bc-01ff3208a9b0fc53" />
+					<IoData Visu="true" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Type="2" Unit="&lt;v.2&gt; kW" StateOnly="true" />
+				</C>
+				<C Type="VirtualIn" IName="VI8" V="179" U="21e0014a-00c7-c05d-fffff290698e2bf5" Title="easeelox_state_session_kwh" Cl="141,255,112" Nio="2" WF="16400" Analog="true" EnVal="true" MaxVal="1000" Idx="-1" Desc="Easee Energie dieser Ladung">
+					<Co K="Q" U="21e0014b-017e-e514-00ffb3b269c972e2" />
+					<Co K="Qm" U="21e0014c-01da-3bb0-01ffbaef5d5a5ef8" />
+					<IoData Visu="true" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Type="2" Unit="&lt;v.2&gt; kWh" StateOnly="true" />
+				</C>
+				<C Type="VirtualTextIn" IName="VTI1" V="179" U="21e0014d-0281-51d0-ffff3370bbecdb82" Title="easeelox_state_target_label" Cl="141,255,112" Nio="1" WF="16400" Desc="Easee nächstes Ziel">
+					<Co K="TQ" U="21e0014e-0010-d65b-00ff611e315b3bc7" />
+					<IoData Visu="true" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Unit="&lt;v.1&gt;" />
+				</C>
+				<C Type="VirtualTextIn" IName="VTI2" V="179" U="21e0014f-016c-4154-ffffaabfc65a44a9" Title="easeelox_state_warning" Cl="141,255,112" Nio="1" WF="16400" Desc="Easee Warnung">
+					<Co K="TQ" U="21e00150-0110-fd6a-00ff2e98c84e0f07" />
+					<IoData Visu="true" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Unit="&lt;v.1&gt;" />
+				</C>
+				<C Type="VirtualTextIn" IName="VTI3" V="179" U="21e00151-02ca-ac34-ffffc0566d748bd6" Title="easeelox_state_control_reason" Cl="141,255,112" Nio="1" WF="16400" Desc="Easee Begründung">
+					<Co K="TQ" U="21e00152-0115-c7a4-00ffb195e70ec44f" />
+					<IoData Visu="true" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Unit="&lt;v.1&gt;" />
+				</C>
+				<C Type="VirtualTextIn" IName="VTI4" V="179" U="21e00153-0350-fa56-ffff30c98757c62e" Title="easeelox_state_alarm_status" Cl="141,255,112" Nio="1" WF="16400" Desc="Easee Wecker-Status">
+					<Co K="TQ" U="21e00154-017b-ddf0-00ff57f2b8b0fb06" />
+					<IoData Visu="true" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Unit="&lt;v.1&gt;" />
+				</C>
+			</C>
+			<C Type="VirtualOutCaption" V="179" U="21e00155-00e7-ab03-ffffdaadd7ad7845" Title="Virtuelle Ausgänge" WF="16384">
+				<C Type="VirtualOut" IName="VQ1" V="179" U="21e00156-0202-f550-ffff2739bb051d12" Title="LoxBerry MQTT" WF="16384" Address="/dev/udp/192.0.2.10/11884" CloseAfterSend="true" EnableSys="true" CmdSep=";">
+					<IoData Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<C Type="VirtualOutCmd" IName="VQC1" V="179" U="21e00157-03ed-fa22-ffff965a0e537e5a" Title="Easee-Lox Modus" Cl="141,255,112" Nio="1" WF="16400" Analog="true" CmdOn="retain easeelox/set/mode &lt;v&gt;" SourceValHigh="10" DestValHigh="10" Tx="false">
+						<Co K="I" U="21e00158-004e-7315-00ff57d1bd661d25" Nc="1">
+							<In Input="21e001f5-012d-5e44-01ff0ab4f56d98d8" />
+						</Co>
+						<IoData St="4" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+						<Display Type="2" Unit="&lt;v&gt;" StateOnly="true" />
+					</C>
+					<C Type="VirtualOutCmd" IName="VQC2" V="179" U="21e00159-0392-9b0c-ffff7b1df99c3760" Title="Easee-Lox Leistung Manuell (kW)" Cl="141,255,112" Nio="1" WF="16400" Analog="true" CmdOn="retain easeelox/set/manual_kw &lt;v.2&gt;" SourceValHigh="10" DestValHigh="10" Tx="false">
+						<Co K="I" U="21e0015a-0091-bf8d-00ff77d934e32e1e" Nc="1">
+							<In Input="21e001f8-0253-9961-01ff08f7521d4878" />
+						</Co>
+						<IoData St="4" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+						<Display Type="2" Unit="&lt;v.2&gt; kW" StateOnly="true" />
+					</C>
+					<C Type="VirtualOutCmd" IName="VQC3" V="179" U="21e0015b-0320-9b49-ffffe68ba141f62c" Title="Easee-Lox Laden erlaubt" Cl="141,255,112" Nio="1" WF="16400" CmdOn="retain easeelox/set/allow 1" CmdOff="retain easeelox/set/allow 0" SourceValHigh="10" DestValHigh="10" Tx="false">
+						<Co K="I" U="21e0015c-0148-e8e4-00ff53d0de3e6f3e" Nc="1">
+							<In Input="21e001f2-0100-9c65-01ff2019b2729abf" />
+						</Co>
+						<IoData St="2" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+						<Display Unit="&lt;v.1&gt;" StateOnly="true" />
+					</C>
+					<C Type="VirtualOutCmd" IName="VQC4" V="179" U="21e0015d-03bb-132c-ffff12f9f766eb22" Title="MQTT alle neu senden" Cl="141,255,112" Nio="1" WF="16400" CmdOn="reconnect" SourceValHigh="10" DestValHigh="10" Tx="false">
+						<Co K="I" U="21e0015e-0366-911b-00ffaa8307c15dca" Nc="1">
+							<In Input="21e00215-0162-aed3-01ff176cde47221f" />
+						</Co>
+						<IoData St="2" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+						<Display Unit="&lt;v.1&gt;" StateOnly="true" />
+					</C>
+					<C Type="VirtualOutCmd" IName="VQC5" V="179" U="21e0015f-0308-69a6-ffff237be048e2c8" Title="Easee-Lox Empfehlung Energiemanager (kW)" Cl="141,255,112" Nio="1" WF="16400" Analog="true" CmdOn="retain easeelox/in/recommend_kw &lt;v.2&gt;" SourceValHigh="10" DestValHigh="10" Tx="false">
+						<Co K="I" U="21e00160-0098-316d-00ff43baf73f7988" Nc="1">
+							<In Input="21e0027e-0210-6921-01ff7ee4754d90ce" />
+						</Co>
+						<IoData St="4" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+						<Display Type="2" Unit="&lt;v.2&gt; kW" StateOnly="true" />
+					</C>
+					<C Type="VirtualOutCmd" IName="VQC6" V="179" U="21e00161-02b0-3109-ffff6ed3766c1dbd" Title="Easee-Lox Netzleistung (W)" Cl="141,255,112" Nio="1" WF="16400" Analog="true" CmdOn="publish easeelox/in/grid_w &lt;v&gt;" SourceValHigh="10" DestValHigh="10" Tx="false">
+						<Co K="I" U="21e00162-01e5-620c-00ff3eb08858039d" />
+						<IoData St="4" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+						<Display Type="2" Unit="&lt;v&gt; W" StateOnly="true" />
+					</C>
+					<C Type="VirtualOutCmd" IName="VQC7" V="179" U="21e00163-0322-d199-ffffde87bebeebb6" Title="Easee-Lox Hausspeicher SoC" Cl="141,255,112" Nio="1" WF="16400" Analog="true" CmdOn="publish easeelox/in/battery_soc &lt;v&gt;" SourceValHigh="10" DestValHigh="10" Tx="false">
+						<Co K="I" U="21e00164-014f-05b5-00ffb3cac4e248bc" />
+						<IoData St="4" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+						<Display Type="2" Unit="&lt;v&gt; %" StateOnly="true" />
+					</C>
+					<C Type="VirtualOutCmd" IName="VQC8" V="179" U="21e00165-02a8-a8ef-ffffd083a3f179bd" Title="Easee-Lox Hausspeicher Leistung (W)" Cl="141,255,112" Nio="1" WF="16400" Analog="true" CmdOn="publish easeelox/in/battery_w &lt;v&gt;" SourceValHigh="10" DestValHigh="10" Tx="false">
+						<Co K="I" U="21e00166-00ba-e0ed-00ff654aae82decb" />
+						<IoData St="4" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+						<Display Type="2" Unit="&lt;v&gt; W" StateOnly="true" />
+					</C>
+					<C Type="VirtualOutCmd" IName="VQC9" V="179" U="21e00167-02ad-ce13-ffff99af00ff4f59" Title="Easee-Lox Fahrzeug SoC" Cl="141,255,112" Nio="1" WF="16400" Analog="true" CmdOn="retain easeelox/in/car_soc &lt;v&gt;" SourceValHigh="10" DestValHigh="10" Tx="false">
+						<Co K="I" U="21e00168-039d-3ab8-00ffec1d9a8499d1" />
+						<IoData St="4" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+						<Display Type="2" Unit="&lt;v&gt; %" StateOnly="true" />
+					</C>
+				</C>
+			</C>
+			<C Type="TaskCaption" V="179" U="21e0016b-00c3-18bd-ffffbc32bf0e3c4f" Title="Aufgezeichnete Tasks" Cl="0,0,0" WF="16384" gT="21e00169-0027-aa4a-ffff3e286b309836" pT="21e0016a-03cd-e4e8-ffff98348d9a55d6" />
+			<C Type="LoxCaption" V="179" U="21e0016c-0227-6148-ffff502b6ea00f92" Title="SD-Karte" Cl="0,0,0" WF="16384" CaptionType="4" SubType="4" />
+			<C Type="LoxCaption" V="179" U="21e0016d-0133-1426-ffff9e3082e0e360" Title="Beleuchtungsgruppen" Cl="0,0,0" WF="16384" CaptionType="7" SubType="7" />
+			<C Type="WeatherCaption" V="179" U="21e0016e-0112-0642-ffff984427dc5add" Title="Netzwerkperipherie" WF="16384" CaptionType="27" SubType="27">
+				<C Type="LanInt" V="179" U="21e0016f-0337-c33d-ffffa1f603c9480b" Title="Netzwerk Interkommunikation" WF="16384" Pt="61263" MId="" />
+			</C>
+			<C Type="LoggerOutCaption" V="179" U="21e00170-0151-debf-ffffd3320758eb9e" Title="Meldungen" WF="16384">
+				<C Type="Logger" V="179" U="21e00171-0321-aba2-ffff41b79a7da15b" Title="Standard Logger" WF="16384" Address="/log/user.log" Std="true" MailSubjText="" />
+				<C Type="Notification" V="179" U="21e00172-0165-c940-ffff0c8618f64eb5" Title="Systembenachrichtigung" WF="16384" Entries="10" Sys="true">
+					<IoData Cr="21e0000a-02ad-f295-ffffedda4bed5d14" />
+				</C>
+				<C Type="Notification" V="179" U="21e00173-0194-ab44-ffff3e94e51ccf82" Title="Easee-Lox" WF="16384" Entries="10">
+					<IoData Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" />
+				</C>
+			</C>
+			<C Type="LoxTree" TId="LoxCaption_2" V="179" U="21e00174-01bb-ba69-ffff6439280162d2" Title="Tree" WF="16384" CycleUserProt="-1" ExtensionBlinkNum="5" IntAddr="" Pause="10" RxTimeout="1000" BaseID="-1" IDev="true" Serial="13000001" Installation="" SwitchBoard="Schaltschrank">
+				<IoData />
+				<C Type="LoxCaption" V="179" U="21e00175-0284-7a2b-ffff2af137c7a614" Title="Tree Ast" Cl="0,0,0" WF="16384" CaptionType="3" SubType="3" IntId="Unbekannt " />
+			</C>
+		</C>
+		<C Type="Program" V="179" U="21e00176-03f7-f745-ffff18fdcb465c87" Title="Miniserver" Ref="21e000f8-018e-23c1-ffffa19bde65ff3e" WF="16384">
+			<C Type="Page" V="179" U="21e00177-01f2-a928-ffffbe453a44a75b" Title="Easee-Lox Wallbox" WF="16384">
+				<IoData Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+				<C Type="InputRef" V="179" U="21e00178-03b3-0d23-ffff08b0d2a59275" Title="easeelox_state_status_code" Px="1344" Py="2352" Px2="3456" Py2="2544" Cl="0,0,0" Nio="4" Ref="21e00141-0111-243b-ffff0c265b0b6173" WF="133120" Analog="true" LinkRefType="71">
+					<Co K="AI" Nc="1" U="21e00179-01e7-fdc4-00ff77febd66d08e">
+						<In Input="21e00142-00ed-3bbd-00ff4f2d1d61ab44" />
+					</Co>
+					<Co K="I" Nc="1" U="21e0017a-03fa-f826-01ffa46cb051f8fc">
+						<In Input="21e00143-003c-29c1-01ff39c397de81bc" />
+					</Co>
+					<Co K="AQ" U="21e0017b-00a1-a0b4-02ffaea6f9ec612b" />
+					<Co K="Q" U="21e0017c-0077-8b90-03ff74b91c8f50f5" />
+				</C>
+				<C Type="InputRef" V="179" U="21e0017d-02c2-8d39-ffffaeb8248d3d53" Title="easeelox_state_power_kw" Px="1344" Py="2544" Px2="3456" Py2="2736" Cl="0,0,0" Nio="4" Ref="21e0013b-00ee-8a79-ffff43dc7220e483" WF="133120" Analog="true" LinkRefType="71">
+					<Co K="AI" Nc="1" U="21e0017e-0226-a3f8-00ff609a6e2725fb">
+						<In Input="21e0013c-038e-0d77-00ff64558370fc86" />
+					</Co>
+					<Co K="I" Nc="1" U="21e0017f-039b-78b0-01ff6fb11b653405">
+						<In Input="21e0013d-019f-3ac2-01ff4ac5a94e3741" />
+					</Co>
+					<Co K="AQ" U="21e00180-0118-64fa-02ffc72c69f35bba" />
+					<Co K="Q" U="21e00181-0015-4cff-03ffba53ed69ae50" />
+				</C>
+				<C Type="InputRef" V="179" U="21e00182-031d-151e-ffffc220222af801" Title="easeelox_state_release_kw" Px="1344" Py="2736" Px2="3456" Py2="2928" Cl="0,0,0" Nio="4" Ref="21e00147-02e9-17c3-ffffe1ebc7dd7a38" WF="133120" Analog="true" LinkRefType="71">
+					<Co K="AI" Nc="1" U="21e00183-00db-f1d3-00ff764c5a66159f">
+						<In Input="21e00148-03a5-a4df-00ff545d81afc6d7" />
+					</Co>
+					<Co K="I" Nc="1" U="21e00184-016b-85c7-01ffa9779b742d99">
+						<In Input="21e00149-0188-71bc-01ff3208a9b0fc53" />
+					</Co>
+					<Co K="AQ" U="21e00185-02bf-3e98-02ff97273f5b0ab6" />
+					<Co K="Q" U="21e00186-0204-2485-03ffc6f0abd08086" />
+				</C>
+				<C Type="InputRef" V="179" U="21e00187-028e-7e04-ffff502f0d3a1d76" Title="easeelox_state_car_connected" Px="7872" Py="2736" Px2="9984" Py2="2928" Cl="0,0,0" Nio="4" Ref="21e00138-0148-8250-ffff1b80a8e00adc" WF="133120" LinkRefType="71">
+					<Co K="AI" Nc="1" U="21e00188-037f-bce0-00ff9e9c7c4b4734">
+						<In Input="21e00139-0158-c072-00ffc846d0be6092" />
+					</Co>
+					<Co K="I" Nc="1" U="21e00189-021c-497c-01ff510135bf9ec1">
+						<In Input="21e0013a-03c2-30e2-01fffd1acdb7e8c7" />
+					</Co>
+					<Co K="AQ" U="21e0018a-026c-bc21-02ffd4bcbf52c55b" />
+					<Co K="Q" U="21e0018b-017f-7276-03ff4f95a10b0498" />
+				</C>
+				<C Type="InputRef" V="179" U="21e0018c-02cd-5c22-ffff9dc269429720" Title="easeelox_state_power_kw" Px="7872" Py="2928" Px2="9984" Py2="3120" Cl="0,0,0" Nio="4" Ref="21e0013b-00ee-8a79-ffff43dc7220e483" WF="133120" Analog="true" LinkRefType="71">
+					<Co K="AI" Nc="1" U="21e0018d-038b-ba07-00ff2f225c1ffe47">
+						<In Input="21e0013c-038e-0d77-00ff64558370fc86" />
+					</Co>
+					<Co K="I" Nc="1" U="21e0018e-01ef-d0c0-01fffdb807337694">
+						<In Input="21e0013d-019f-3ac2-01ff4ac5a94e3741" />
+					</Co>
+					<Co K="AQ" U="21e0018f-02c8-b5b9-02ff83dea935a7b6" />
+					<Co K="Q" U="21e00190-02e2-6398-03ff4a3e7ad854d7" />
+				</C>
+				<C Type="InputRef" V="179" U="21e00191-0283-9056-ffff0621c3fbb3f7" Title="easeelox_state_total_kwh" Px="7872" Py="3120" Px2="9984" Py2="3312" Cl="0,0,0" Nio="4" Ref="21e0013e-0011-05b7-ffff7960eaf0feca" WF="133120" Analog="true" LinkRefType="71">
+					<Co K="AI" Nc="1" U="21e00192-00e7-4bcf-00ff29d744401572">
+						<In Input="21e0013f-0199-ea95-00ff0c765765bc9a" />
+					</Co>
+					<Co K="I" Nc="1" U="21e00193-027e-b4e0-01ff80f8b502d1db">
+						<In Input="21e00140-0266-29ea-01ff4db1c9bfac31" />
+					</Co>
+					<Co K="AQ" U="21e00194-002f-a72c-02ff0cbd2dc73754" />
+					<Co K="Q" U="21e00195-0255-a718-03ff1b8617cb93f1" />
+				</C>
+				<C Type="State" V="179" U="21e00196-02ca-3597-ffffb48c581f61b4" Title="Easee Status" Px="4416" Py="2160" Px2="7104" Py2="3432" Cl="141,255,112" Nio="11">
+					<Co K="I1" Nc="1" U="21e00197-015b-e78a-00ff07870e124125">
+						<In Input="21e0017b-00a1-a0b4-02ffaea6f9ec612b" />
+					</Co>
+					<Co K="I2" Nc="1" U="21e00198-0022-4518-01ff8ee660191723">
+						<In Input="21e00180-0118-64fa-02ffc72c69f35bba" />
+					</Co>
+					<Co K="I3" Nc="1" U="21e00199-03f0-48e5-02ff053adbf08d1f">
+						<In Input="21e00185-02bf-3e98-02ff97273f5b0ab6" />
+					</Co>
+					<Co K="I4" U="21e0019a-0028-996d-03ffecaabd9e942a" />
+					<Co K="I5" U="21e0019b-013d-217c-04ffef037af2ebde" />
+					<Co K="I6" U="21e0019c-0066-a8a6-05ff611a7ff9d37d" />
+					<Co K="I7" U="21e0019d-0206-d0c8-06ff4f011d905c52" />
+					<Co K="I8" U="21e0019e-03c1-aa35-07ff91cdb9328f28" />
+					<Co K="TQ" U="21e0019f-0202-717f-08ffa19c55821269" />
+					<Co K="AQ" U="21e001a0-0110-05e2-09ff19dd9e34037a" />
+					<Co K="OutputAPI" U="21e001a1-0305-b835-0affdabbd7a567a0" />
+					<IoData Visu="true" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<Display Unit="&lt;v.1&gt;" />
+					<StateTexts Num="8">
+						<StateText Valid="true" ValidV="true" Text="Kein Fahrzeug" TextV="0" Icon="0000034f-00ff-0000-0000000000000000" IcC="6380631" Input0="1" />
+						<StateText Valid="true" ValidV="true" Text="Fahrzeug wartet" TextV="1" Icon="00000069-00ff-0000-0000000000000000" IcC="7405453" Input0="1" CondV0="1" CondT0="1" />
+						<StateText Valid="true" ValidV="true" Text="Lädt mit PV: &lt;v2.1&gt; kW" TextV="2" Icon="00000355-00ff-0000-0000000000000000" IcC="7405453" Input0="1" CondV0="2" CondT0="2" />
+						<StateText Valid="true" ValidV="true" Text="Lädt aus dem Netz: &lt;v2.1&gt; kW" TextV="3" Icon="00000355-00ff-0000-0000000000000000" IcC="7405453" Input0="1" CondV0="3" CondT0="3" />
+						<StateText Valid="true" ValidV="true" Text="Pausiert" TextV="4" Icon="00000069-00ff-0000-0000000000000000" IcC="7405453" Input0="1" CondV0="4" CondT0="4" />
+						<StateText Valid="true" ValidV="true" Text="Phasenwechsel" TextV="5" Icon="00000069-00ff-0000-0000000000000000" IcC="7405453" Input0="1" CondV0="5" CondT0="5" />
+						<StateText Valid="true" ValidV="true" Text="Laden beendet" TextV="6" Icon="00000059-00ff-0000-0000000000000000" IcC="7405453" Input0="1" CondV0="6" CondT0="6" />
+						<StateText Valid="true" ValidV="true" Text="Fehler oder keine Daten" TextV="9" Icon="0000019d-00ff-0000-0000000000000000" IcC="4600551" Input0="1" CondV0="9" CondT0="9" />
+					</StateTexts>
+				</C>
+				<C Type="Wallbox" V="179" U="21e001a2-03cc-52a8-ffffbb518ef7202f" Title="Wallbox" Px="10944" Py="2064" Px2="13632" Py2="4872" Cl="141,255,112" Nio="62" WF="1073741824" PwrN="Leistung" Un1="&lt;v.3&gt;kW" Un2="&lt;v.1&gt;kWh" P1="1.38" P2="11" SpStates="21e001a3-03a7-83be-ffff1abdedba7f98,21e001a4-009f-cfd2-fffffcc2931a3207,21e001a5-03c1-4765-ffffeef20e343275,21e001a6-0001-9ee6-ffffea95c7b10f1b,21e001a7-00f5-b08f-ffff6806cec80c4a,21e001a8-0290-2541-ffff75cc2428e74a,21e001a9-00ab-697f-ffffe507e20ec9c9,21e001aa-033e-4602-ffffb726522622bd,21e001ab-03d1-8fe0-ffffb123a2d923dc,21e001ac-00fd-93d7-ffffa282fbb116c2,21e001ad-006e-4af4-ffff7ecdf3c1ae04,21e001ae-0088-53a4-fffffcf24e18d362,21e001af-02c3-5163-ffff632cee1c9e69,21e001b0-02eb-2d5d-ffffd922b48d1d2f,21e001b1-0210-b1d9-ffff09e088379829">
+					<Co K="allow" Inv="true" U="21e001b2-0228-fd6f-00ff8a1330508529" />
+					<Co K="prio" U="21e001b3-014b-ef35-01ff133c7e77e581" />
+					<Co K="connected" Nc="1" U="21e001b4-03af-8c82-02ffd08952bf1a22">
+						<In Input="21e0018a-026c-bc21-02ffd4bcbf52c55b" />
+					</Co>
+					<Co K="power" Nc="1" U="21e001b5-02bb-13dc-03ff427c93815126">
+						<In Input="21e0018f-02c8-b5b9-02ff83dea935a7b6" />
+					</Co>
+					<Co K="energy" Nc="1" U="21e001b6-0097-c892-04ffed937887caf5">
+						<In Input="21e00194-002f-a72c-02ff0cbd2dc73754" />
+					</Co>
+					<Co K="active" U="21e001b7-022d-ec5d-05ffbe48d56e9e7f" />
+					<Co K="ocppAuth" U="21e001b8-0259-7aed-06ffe164ac4c8bc8" />
+					<Co K="sessStop" U="21e001b9-0127-c78e-07ffb406d2216592" />
+					<Co K="rebootDev" U="21e001ba-0215-2de3-08ff2195f3d1078a" />
+					<Co K="setmode1" U="21e001bb-02ec-4f42-09ffacbc2dcc1155" />
+					<Co K="setmode2" U="21e001bc-03a3-4aea-0affb32875f295c8" />
+					<Co K="setmode3" U="21e001bd-00d9-5422-0bff99916929121a" />
+					<Co K="setmode4" U="21e001be-034e-f41c-0cff9ea1a07cf577" />
+					<Co K="setmode5" U="21e001bf-0299-f0d1-0dff726fe03145e6" />
+					<Co K="valmode1" U="21e001c0-033b-df1b-0eff8407779341a4" />
+					<Co K="valmode2" U="21e001c1-0209-b669-0fff8243ea630caa" />
+					<Co K="valmode3" U="21e001c2-020b-6e66-10ff46c99eb724ad" />
+					<Co K="valmode4" U="21e001c3-0129-13de-11ffa38db53b4326" />
+					<Co K="valmode5" U="21e001c4-0382-7d53-12ff76dbbd30e713" />
+					<Co K="pricemode1" U="21e001c5-00f3-b36b-13ff6d329ba73e35" />
+					<Co K="pricemode2" U="21e001c6-0099-8db4-14ff0ba833518a40" />
+					<Co K="pricemode3" U="21e001c7-01d4-1e7e-15ff23f7921ef4c3" />
+					<Co K="pricemode4" U="21e001c8-024f-04ac-16ff038c84ab937a" />
+					<Co K="pricemode5" U="21e001c9-0179-261f-17ff58e91eddeb8f" />
+					<Co K="pricemode6" U="21e001ca-0023-ff87-18ff502451dad6dc" />
+					<Co K="user" U="21e001cb-017b-329d-19ff30824caac47c" />
+					<Co K="loadshed" U="21e001cc-008d-8adb-1affa531f30f9947" />
+					<Co K="off" U="21e001cd-02c9-deff-1bff20cf06a173b9" />
+					<Co K="resetM" U="21e001ce-03c0-7f6e-1cffc0ec295f3a9b" />
+					<Co K="hardwareId" U="21e001cf-00b8-963b-1dff002cdf4c4a13" />
+					<Co K="stateOfCharge" U="21e001d0-0316-a718-1eff486109b01bc7" />
+					<Co K="energyDemand" Def="-1" U="21e001d1-03ac-fdc7-1fffd1a4a1b45dd5" />
+					<Co K="modeUnplug" U="21e001d2-0151-9185-20ff698c9dbd0e89" />
+					<Co K="priceHour" U="21e001d3-039a-bea7-21ff3fc13e87556a" />
+					<Co K="offset" U="21e001d4-00a2-d80e-22ffa9af17f742bc" />
+					<Co K="outAllow" U="21e001d5-000a-c617-23ff7da26ff232c7" />
+					<Co K="outConnected" U="21e001d6-009b-476a-24ff62be97b6b44b" />
+					<Co K="outActive" U="21e001d7-0372-9459-25ffea48a267ad5f" />
+					<Co K="outPower" U="21e001d8-008a-173d-26ffe6b7cc6f9d9b" />
+					<Co K="outMode" U="21e001d9-00a6-4130-27ffea0e5a537446" />
+					<Co K="outLimit" U="21e001da-007f-55bc-28ff71baea2a7bf0" />
+					<Co K="outLoadshed" U="21e001db-0039-31de-29ff4e5386e9c07d" />
+					<Co K="outMeterReading" U="21e001dc-0340-7555-2aff0ef66d8b5b4b" />
+					<Co K="outConsCurr" U="21e001dd-0088-66e7-2bff7352a93c5eae" />
+					<Co K="outConsLast" U="21e001de-02ee-9db1-2cffe59cc3715607" />
+					<Co K="outConsDay" U="21e001df-01f5-abd3-2dff4eb308ef3720" />
+					<Co K="outConsLastDay" U="21e001e0-01e2-bd05-2effece16992c561" />
+					<Co K="outConsWeek" U="21e001e1-03d8-d2e6-2fffb721b6756204" />
+					<Co K="outConsLastWeek" U="21e001e2-0286-ca20-30ff70b4cb9e365c" />
+					<Co K="outConsMonth" U="21e001e3-0063-4f78-31ff3685eaa1627f" />
+					<Co K="outConsLastMonth" U="21e001e4-0248-bed1-32ff66b7c7f142c3" />
+					<Co K="outConsYear" U="21e001e5-024d-aa2a-33ffaa837dd13135" />
+					<Co K="outConsLastYear" U="21e001e6-003b-6e64-34ff99fa76c3f81c" />
+					<Co K="outLog" U="21e001e7-03ea-d983-35ffa241b627c3a1" />
+					<Co K="outSesE" U="21e001e8-038b-26a6-36ff2bee8cbcfb1f" />
+					<Co K="outSesS" U="21e001e9-01e0-5f6c-37ff3a2ce32aa332" />
+					<Co K="outPrice" U="21e001ea-03aa-0db6-38ff8225fb1cb861" />
+					<Co K="outUserId" U="21e001eb-01cf-80cf-39ff28e3e6071c33" />
+					<Co K="outStateOfCharge" U="21e001ec-00f4-d650-3aff64b954e3dc6c" />
+					<Co K="outEnergyDemand" U="21e001ed-0213-ce46-3bff40bbc0264a2c" />
+					<Co K="outVehicleId" U="21e001ee-0119-9da9-3cff8b0438755b4b" />
+					<Co K="OutputAPI" U="21e001ef-0267-c9f9-3dffb5c69d98fbca" />
+					<IoData Visu="true" Rating="2" UseInFav="true" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" IconV="00000093-00ff-0000-0000000000000000" />
+					<Modes>
+						<Mode N="PV-Überschuss" L="11" />
+						<Mode N="Min. Ladeleistung" L="4.2" />
+						<Mode N="Max. Ladeleistung" L="11" />
+						<Mode N="" />
+						<Mode N="Zielladung" L="11" />
+						<Mode N="Manuell" L="11" I="true" Ix="99" />
+					</Modes>
+					<statGrp id="1" m="10" />
+					<statGrp id="2" m="11" acc="true" />
+				</C>
+				<C Type="OutputRef" V="179" U="21e001f0-01f5-72b0-ffff1f9f8c1c970f" Title="Easee-Lox Laden erlaubt" Px="14592" Py="2544" Px2="16704" Py2="2736" Cl="0,0,0" Nio="2" Ref="21e0015b-0320-9b49-ffffe68ba141f62c" RefL="21e0015b-0320-9b49-ffffe68ba141f62c" WF="131072" LinkRefType="74">
+					<Co K="AI" Nc="1" U="21e001f1-00aa-5228-00ffdbdbd64c1989">
+						<In Input="21e001d5-000a-c617-23ff7da26ff232c7" />
+					</Co>
+					<Co K="AQ" U="21e001f2-0100-9c65-01ff2019b2729abf" />
+				</C>
+				<C Type="OutputRef" V="179" U="21e001f3-0114-d936-ffff7b9098c43557" Title="Easee-Lox Modus" Px="14592" Py="2928" Px2="16704" Py2="3120" Cl="0,0,0" Nio="2" Ref="21e00157-03ed-fa22-ffff965a0e537e5a" RefL="21e00157-03ed-fa22-ffff965a0e537e5a" WF="131072" Analog="true" LinkRefType="74">
+					<Co K="AI" Nc="1" U="21e001f4-0237-4e8f-00ff6022a1195b28">
+						<In Input="21e001d9-00a6-4130-27ffea0e5a537446" />
+					</Co>
+					<Co K="AQ" U="21e001f5-012d-5e44-01ff0ab4f56d98d8" />
+				</C>
+				<C Type="OutputRef" V="179" U="21e001f6-0253-7e22-ffff9cab6e6d330d" Title="Easee-Lox Leistung Manuell (kW)" Px="14592" Py="3312" Px2="16704" Py2="3504" Cl="0,0,0" Nio="2" Ref="21e00159-0392-9b0c-ffff7b1df99c3760" RefL="21e00159-0392-9b0c-ffff7b1df99c3760" WF="131072" Analog="true" LinkRefType="74">
+					<Co K="AI" Nc="1" U="21e001f7-00e2-70f6-00fffa91a974ffb6">
+						<In Input="21e001da-007f-55bc-28ff71baea2a7bf0" />
+					</Co>
+					<Co K="AQ" U="21e001f8-0253-9961-01ff08f7521d4878" />
+				</C>
+				<C Type="InputRef" V="179" U="21e001f9-0128-262e-ffffece3774b3db3" Title="easeelox_bridge_status" Px="1344" Py="5664" Px2="3456" Py2="5856" Cl="0,0,0" Nio="4" Ref="21e00135-00dd-06dc-ffffe18cd0644356" WF="133120" LinkRefType="71">
+					<Co K="AI" Nc="1" U="21e001fa-015b-48cd-00ff469509b6022a">
+						<In Input="21e00136-0010-b49e-00ffdeb220e53b07" />
+					</Co>
+					<Co K="I" Nc="1" U="21e001fb-0215-36c2-01ff1bdd35516334">
+						<In Input="21e00137-0105-66ef-01ffe17e9a7a01d5" />
+					</Co>
+					<Co K="AQ" Inv="true" U="21e001fc-0255-a559-02ff44645e801306" />
+					<Co K="Q" U="21e001fd-0211-b576-03ff75d523af857f" />
+				</C>
+				<C Type="OnDelay" V="179" U="21e001fe-023e-5208-ffffdce3ce126739" Title="Easee-Lox offline seit 2 min" Px="4416" Py="5376" Px2="5760" Py2="6072" Cl="141,255,112" Nio="5">
+					<Co K="InputTrigger" Nc="1" U="21e001ff-02d3-6592-00ff73be309ba2fd">
+						<In Input="21e001fc-0255-a559-02ff44645e801306" />
+					</Co>
+					<Co K="Reset" U="21e00200-034d-2c6f-01ff9cbf7f45308d" />
+					<Co K="Remanence" U="21e00201-00fc-ff02-02ffba28f0114fd9" />
+					<Co K="Time" Def="120" U="21e00202-03b4-56a1-03ff538fc6ff18ba" />
+					<Co K="Q" U="21e00203-020e-6451-04ff2392951325c9" />
+				</C>
+				<C Type="OutputRefLM" V="179" U="21e00204-0188-f264-ffff2451b5270e81" Title="Easee-Lox" Px="7104" Py="5664" Px2="9216" Py2="5856" Cl="0,0,0" Nio="2" Ref="21e00173-0194-ab44-ffff3e94e51ccf82" WF="131072">
+					<Co K="AI" Nc="1" U="21e00205-02be-ab29-00ff2b781d599b76">
+						<In Input="21e00203-020e-6451-04ff2392951325c9" />
+					</Co>
+					<Co K="AQ" U="21e00206-0056-ea17-01ff1baa58df80de" />
+					<LoggerMailer RefLogger="21e00171-0321-aba2-ffff41b79a7da15b" RefNotification="21e00173-0194-ab44-ffff3e94e51ccf82" On="Easee-Lox ist offline. Die Wallbox wird nicht geregelt." Off="Easee-Lox ist wieder online." MinimumTime="5000" NL="1" />
+				</C>
+				<C Type="InputRef" V="179" U="21e00207-02fe-6126-ffff411c50bd67fe" Title="Startimpuls" Px="1344" Py="7008" Px2="3456" Py2="7200" Cl="0,0,0" Nio="4" Ref="21e00061-035e-bc4e-ffff3b87949401b5" WF="133120" LinkRefType="287">
+					<Co K="AI" Nc="1" U="21e00208-03f5-96d3-00ffedeab127ce0f">
+						<In Input="21e00062-0066-1cf2-ffffb02d3983048d" />
+					</Co>
+					<Co K="I" U="21e00209-0263-f1b6-01ff7a1f34406082" />
+					<Co K="AQ" U="21e0020a-02ce-4b8d-02ffd6035bb97d0d" />
+					<Co K="Q" U="21e0020b-035b-3b2b-03ffa4aae8a449cf" />
+				</C>
+				<C Type="OnPulseDelay" V="179" U="21e0020c-03c3-78f5-ffffc18ddcd600f0" Title="MQTT neu senden 60 s nach Start" Px="4416" Py="6816" Px2="5760" Py2="7512" Cl="141,255,112" Nio="6">
+					<Co K="InputTrigger" Nc="1" U="21e0020d-03e9-4c84-00fff95329c9adfb">
+						<In Input="21e0020a-02ce-4b8d-02ffd6035bb97d0d" />
+					</Co>
+					<Co K="Reset" U="21e0020e-0387-b969-01ff519a073a67d0" />
+					<Co K="Remanence" U="21e0020f-027e-7db1-02ff97892579612c" />
+					<Co K="Delay" Def="60" U="21e00210-02c7-05d4-03ffab17a5466404" />
+					<Co K="Time" Def="1" U="21e00211-009e-2eca-04ff37ddba192f3c" />
+					<Co K="Q" U="21e00212-035d-36e1-05ff30d41cda67fa" />
+				</C>
+				<C Type="OutputRef" V="179" U="21e00213-002d-bb80-fffff72f5d189a2b" Title="MQTT alle neu senden" Px="7104" Py="7008" Px2="9216" Py2="7200" Cl="0,0,0" Nio="2" Ref="21e0015d-03bb-132c-ffff12f9f766eb22" RefL="21e0015d-03bb-132c-ffff12f9f766eb22" WF="131072" LinkRefType="74">
+					<Co K="AI" Nc="1" U="21e00214-020d-ce68-00ff26fffe53ccc3">
+						<In Input="21e00212-035d-36e1-05ff30d41cda67fa" />
+					</Co>
+					<Co K="AQ" U="21e00215-0162-aed3-01ff176cde47221f" />
+				</C>
+				<C Type="AlarmClock" V="179" U="21e00216-03d9-16ff-ffffb9d250b62925" Title="Fahrzeug fertig um" Px="1344" Py="8928" Px2="4032" Py2="10008" Cl="141,255,112" Nio="26" N="4" SpStates="21e00217-035b-8c6d-ffff411303c5751d,21e00218-01c1-82ef-ffff51c6a31d9aed,21e00219-012c-7d45-ffff177698e56f67,21e0021a-01f0-b5d3-ffffcc15f3b87343,21e0021b-03f5-8820-ffffc6359bb94f84,21e0021c-033c-a6bb-ffffdbf551624406,21e0021d-005e-257c-ffff161406f747c8,21e0021e-02b1-14a5-ffff0227d0f4f96c,21e0021f-0096-6004-ffff6246873b2964,21e00220-022c-dc52-ffff0e5b3cdcbdaa,21e00221-00b8-a496-ffffc56fca27d535,21e00222-0160-e606-ffff435bfa631a8c,21e00223-003a-2a8a-ffff712d5c83b7de,21e00224-01e5-ee5f-ffffbbb394a34a4c">
+					<Co K="Acknowledge" U="21e00225-0214-f4ff-00ff107911b29e85" />
+					<Co K="Snooze" U="21e00226-0334-52c6-01ff4377bc8fff82" />
+					<Co K="Deactivate" U="21e00227-018c-11a2-02ffdbe3fdc7adab" />
+					<Co K="TgMe" U="21e00228-021c-5201-03ff389872ac7a15" />
+					<Co K="TMe" U="21e00229-026e-e257-04ff79afc51563a6" />
+					<Co K="VIN1" U="21e0022a-005d-6329-05ff33b2a08f0019" />
+					<Co K="RtD" U="21e0022b-0200-8b3b-06ff75af28c20fca" />
+					<Co K="Reset" U="21e0022c-016e-92c4-07ff36de0392590a" />
+					<Co K="Remanence" U="21e0022d-01d9-d1c7-08ffcd78c308d24d" />
+					<Co K="AlarmTime" Def="120" U="21e0022e-01c2-565a-09ff93a3b05c895d" />
+					<Co K="PrepTime" Def="180" U="21e0022f-01a0-0333-0aff2d5994650bca" />
+					<Co K="SnoozeTime" Def="300" U="21e00230-02a0-000f-0bff84d02d7b0caa" />
+					<Co K="BrightInact" U="21e00231-0066-ffcb-0cfff90526be22d2" />
+					<Co K="BrightAct" Def="50" U="21e00232-0012-c31a-0dff20b87e790588" />
+					<Co K="ParWakeAlarmSound" Def="1" U="21e00233-0207-7207-0eff42636dbd1fdd" />
+					<Co K="ParWakeAlarmVolume" Def="100" U="21e00234-021e-7208-0fffb74631f36a70" />
+					<Co K="ParWakeAlarmSloping" U="21e00235-007e-1aa7-10ff6d86b5cfebad" />
+					<Co K="QTa" U="21e00236-0239-8879-11ff80c6f6bd02bf" />
+					<Co K="QTe" U="21e00237-01a1-7c44-12ff55d87e43015a" />
+					<Co K="Qa" U="21e00238-0291-8a8b-13ff35df11ddaaf8" />
+					<Co K="Qat" U="21e00239-0258-5c8f-14ff5f81df490bff" />
+					<Co K="QTp" U="21e0023a-008e-5f8a-15ff7c860d661606" />
+					<Co K="QMe" U="21e0023b-026d-cf32-16ffa08b04e48285" />
+					<Co K="AQs" U="21e0023c-0378-198e-17ff73f71843c1e7" />
+					<Co K="QTna" U="21e0023d-007f-ba43-18ff9bd171b16b44" />
+					<Co K="OutputAPI" U="21e0023e-01ae-1803-19ffca84af6a7402" />
+					<IoData Visu="true" Rating="4" UseInFav="true" Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+					<AlarmClock Name="Standardalarm" Time="21600" Modes="1023" Int="true" U="21e0023f-01a0-6e8e-ffff8198b69f5d97" />
+					<AlarmClock Id="1" Name="Pendeln 30" Active="true" Time="27000" Modes="248" U="21e00240-0212-5224-ffffffc5057d4610" />
+					<AlarmClock Id="2" Name="Wochenende 50" Active="true" Time="30600" Modes="768" U="21e00241-0208-c2bf-ffff5b763dccf4ef" />
+					<AlarmClock Id="3" Name="Fahrt 90" Time="25200" Modes="1016" U="21e00242-010c-d400-ffff315dc20d80c8" />
+				</C>
+				<C Type="Text" V="179" U="21e0027f-01ec-57cf-ffff2f5d356bca96" Title="Notiz" Px="1344" Py="192" Px2="14144" Py2="467" Cl="255,125,48" Text="EASEE-LOX BEISPIEL, SEITE 1: WALLBOX. Bausteine in das eigene Projekt kopieren, nicht dieses Projekt in den Miniserver laden." />
+				<C Type="Text" V="179" U="21e00280-0044-7bad-ffff3f2d8f9ca70a" Title="Notiz" Px="1344" Py="522" Px2="13244" Py2="797" Cl="255,125,48" Text="1) Am virtuellen Ausgang „LoxBerry MQTT“ die IP des eigenen LoxBerry eintragen (192.0.2.10 ist nur ein Platzhalter)." />
+				<C Type="Text" V="179" U="21e00281-00e0-9470-ffff986436fa59e6" Title="Notiz" Px="1344" Py="852" Px2="9944" Py2="1127" Cl="255,125,48" Text="2) Leistungsgrenzen am Wallbox-Baustein an die eigene Anlage anpassen (hier 11 kW)." />
+				<C Type="Text" V="179" U="21e00282-008e-1944-ffff70cfe713ad22" Title="Notiz" Px="1344" Py="1182" Px2="13544" Py2="1457" Cl="255,125,48" Text="3) Erst die Config in den Miniserver laden, DANACH im MQTT Gateway genau die Topics der virtuellen Eingänge abonnieren." />
+				<C Type="Text" V="179" U="21e00283-00a2-2610-ffff49895de74b2a" Title="Notiz" Px="1344" Py="1512" Px2="13644" Py2="1787" Cl="255,125,48" Text="Kein Sammel-Abo easeelox/#: Werte ohne passenden Eingang führen dazu, dass der Miniserver den LoxBerry sperrt (ab 17.3)." />
+				<C Type="Text" V="179" U="21e00284-03db-8dda-ffff1add180ebae1" Title="Notiz" Px="12200" Py="192" Px2="18900" Py2="467" Cl="255,125,48" Text="SPEICHERN geht erst, wenn der Benutzer „admin“ ein Kennwort hat." />
+				<C Type="Text" V="179" U="21e00285-02fc-b76c-ffff40428fb495f5" Title="Notiz" Px="12200" Py="522" Px2="18300" Py2="797" Cl="255,125,48" Text="Projektbaum: Benutzer und Berechtigungen, Benutzer, admin." />
+				<C Type="Text" V="179" U="21e00286-0151-96ab-ffff109532ec9ef4" Title="Notiz" Px="12200" Py="852" Px2="17600" Py2="1127" Cl="255,125,48" Text="Nur zum Kopieren der Bausteine ist das nicht nötig." />
+				<C Type="Text" V="179" U="21e00287-0280-aee6-ffff1a954642d095" Title="Notiz" Px="1344" Py="3960" Px2="7344" Py2="4235" Cl="15,164,255" Text="Nächstes Ziel, Warnung, Begründung und Wecker-Status sind" />
+				<C Type="Text" V="179" U="21e00288-0398-b3c6-ffff04fd5f7a12f5" Title="Notiz" Px="1344" Py="4290" Px2="7444" Py2="4565" Cl="15,164,255" Text="Texteingänge. Sie brauchen keine Leitung und stehen direkt" />
+				<C Type="Text" V="179" U="21e00289-01eb-e37f-fffff5b1b2463f4b" Title="Notiz" Px="1344" Py="4620" Px2="7344" Py2="4895" Cl="15,164,255" Text="in der App (Raum Garage), ebenso „Energie dieser Ladung“." />
+				<C Type="Text" V="179" U="21e0028a-0002-6fc8-fffff55131759a7f" Title="Notiz" Px="10944" Py="4200" Px2="20544" Py2="4475" Cl="15,164,255" Text="Modusplätze nicht umsortieren: 1 PV, 2 Min., 3 Max., 4 leer, 5 Zielladung. Manuell meldet 99." />
+				<C Type="Text" V="179" U="21e0028b-0261-a661-ffff30d00132ddfd" Title="Notiz" Px="10944" Py="4530" Px2="18744" Py2="4805" Cl="15,164,255" Text="„Modus beim Abstecken“ auf 0 lassen, dann bleibt der letzte Modus erhalten." />
+				<C Type="Text" V="179" U="21e0028c-00dc-b367-ffffa2389c02097f" Title="Notiz" Px="10944" Py="4860" Px2="18944" Py2="5135" Cl="15,164,255" Text="An die Modus-Werte nichts anschließen, das Plugin regelt die Leistung selbst." />
+				<C Type="Text" V="179" U="21e0028d-0095-2def-ffffa95f8891d313" Title="Notiz" Px="10944" Py="5190" Px2="18444" Py2="5465" Cl="15,164,255" Text="Mindestleistung 1,38 kW passt zu 1-phasigem Laden. Nur 3-phasig: 4,2 kW." />
+				<C Type="Text" V="179" U="21e0028e-01d9-a124-ffff4151a1a1c22f" Title="Notiz" Px="9600" Py="5664" Px2="16000" Py2="5939" Cl="15,164,255" Text="Meldung, wenn das Plugin 2 Minuten lang nicht erreichbar ist." />
+				<C Type="Text" V="179" U="21e0028f-00da-5d70-ffff2e614c40fb98" Title="Notiz" Px="9600" Py="6900" Px2="17400" Py2="7175" Cl="15,164,255" Text="Nach einem Neustart des Miniservers sendet das MQTT Gateway alle Werte neu." />
+				<C Type="Text" V="179" U="21e00290-0270-7707-ffff930ebae74296" Title="Notiz" Px="9600" Py="7230" Px2="17100" Py2="7505" Cl="15,164,255" Text="Ohne diesen Befehl bleiben die Eingänge auf 0, bis sich ein Wert ändert." />
+				<C Type="Text" V="179" U="21e00291-01a7-d11a-ffffaf67586ce5db" Title="Notiz" Px="4416" Py="8928" Px2="16116" Py2="9203" Cl="15,164,255" Text="ZIELLADUNG: Das Ziel steht im Namen des Weckers. „Pendeln 30“ = mindestens 30 % um 7:30 Uhr, Mo–Fr. „Max“ = 100 %." />
+				<C Type="Text" V="179" U="21e00292-032a-462c-ffff92113b46becf" Title="Notiz" Px="4416" Py="9258" Px2="12516" Py2="9533" Cl="15,164,255" Text="„Fahrt 90“ ist ausgeschaltet und wird nur bei Bedarf in der App eingeschaltet." />
+				<C Type="Text" V="179" U="21e00293-030d-9671-ffffbcec6465e9f4" Title="Notiz" Px="4416" Py="9588" Px2="16116" Py2="9863" Cl="15,164,255" Text="Der Wecker braucht keine Leitung. Das Plugin liest ihn direkt vom Miniserver (Plugin, Seite Regelung, Zielladung)." />
+				<C Type="Text" V="179" U="21e00294-00e1-aa6a-ffffb6cb9f917552" Title="Notiz" Px="4416" Py="9918" Px2="15516" Py2="10193" Cl="15,164,255" Text="Der Name „Fahrzeug fertig um“ muss im Plugin genauso eingetragen sein. Wallbox auf Modus Zielladung stellen." />
+				<C Type="Text" V="179" U="21e00295-0135-6f28-ffff13ca200c6ea0" Title="Notiz" Px="4416" Py="10248" Px2="16116" Py2="10523" Cl="15,164,255" Text="Das Plugin braucht dafür den Ladestand des Fahrzeugs. Kommt er aus Loxone: mit „Easee-Lox Fahrzeug SoC“ verbinden." />
+				<C Type="Text" V="179" U="21e00296-0360-3d65-ffff42d8f890d0b4" Title="Notiz" Px="4416" Py="10578" Px2="11416" Py2="10853" Cl="15,164,255" Text="Ohne Ladestand lädt die Zielladung wie der Modus Min. Ladeleistung." />
+			</C>
+			<C Type="Page" V="179" U="21e00243-0327-c3ac-ffff89544ac97eea" Title="Energiemanager (optional)" WF="16384">
+				<IoData Cr="21e0000e-03ce-35bf-ffffab61ea23d6e1" Pr="21e00014-02d4-a2b7-ffff3a35253b7934" />
+				<C Type="InputRef" V="179" U="21e00244-021e-0c09-ffffbf57a86048c0" Title="easeelox_state_power_kw" Px="1344" Py="3000" Px2="3456" Py2="3192" Cl="0,0,0" Nio="4" Ref="21e0013b-00ee-8a79-ffff43dc7220e483" WF="133120" Analog="true" LinkRefType="71">
+					<Co K="AI" Nc="1" U="21e00245-03df-d2b3-00ffcf7bdb9eb70f">
+						<In Input="21e0013c-038e-0d77-00ff64558370fc86" />
+					</Co>
+					<Co K="I" Nc="1" U="21e00246-028f-f21b-01ff3e6546a9eaef">
+						<In Input="21e0013d-019f-3ac2-01ff4ac5a94e3741" />
+					</Co>
+					<Co K="AQ" U="21e00247-0002-c1c7-02ff1f8ede765a12" />
+					<Co K="Q" U="21e00248-00b5-0ece-03ff4031ef144d86" />
+				</C>
+				<C Type="EnergyManager2" V="179" U="21e00249-015d-488e-ffffceee65634b8e" Title="Energiemanager" Px="4416" Py="1752" Px2="7104" Py2="3984" Cl="15,164,255" Nio="37" SpStates="21e0024a-00b1-26c8-ffff017a6e6e9e21">
+					<Co K="Gpwr" U="21e0024b-005a-f96e-00ffe8ea08e413e3" />
+					<Co K="Ppwr" U="21e0024c-01dd-e78e-01ff8018b2eb3254" />
+					<Co K="Spwr" U="21e0024d-03ce-f11c-02ff7976cf6c1ddc" />
+					<Co K="Soc" U="21e0024e-002d-4b45-03ffa09dc098f1da" />
+					<Co K="Prio" U="21e0024f-02c7-4b35-04ffff84160fc8e7" />
+					<Co K="Recalc" U="21e00250-02bd-d867-05ff3be87a85eeaf" />
+					<Co K="IL1" Nc="1" U="21e00251-022b-566b-06ff7c487f79e1f6">
+						<In Input="21e00247-0002-c1c7-02ff1f8ede765a12" />
+					</Co>
+					<Co K="IL2" U="21e00252-03ba-a8a5-07ff9be4e7dc26c2" />
+					<Co K="IL3" U="21e00253-02bc-37ae-08ffb407602bef22" />
+					<Co K="IL4" U="21e00254-0015-a625-09ffbf0cd0ba5e9e" />
+					<Co K="IL5" U="21e00255-021f-e26d-0aff661a495d2815" />
+					<Co K="IL6" U="21e00256-01ac-d0a0-0bfff8935c31efc1" />
+					<Co K="IL7" U="21e00257-035a-b276-0cffd9829ad7a93b" />
+					<Co K="IL8" U="21e00258-01bf-2759-0dfffdac5f474607" />
+					<Co K="IL9" U="21e00259-02e6-1127-0eff736d5e73fe5e" />
+					<Co K="IL10" U="21e0025a-0226-c481-0fffb734634cb998" />
+					<Co K="IL11" U="21e0025b-020d-a5c3-10ffe56ba57d0e7e" />
+					<Co K="IL12" U="21e0025c-0311-f554-11ff3e6419edde80" />
+					<Co K="Reset" U="21e0025d-0084-c20f-12ffd2b571496231" />
+					<Co K="O" U="21e0025e-0349-f74a-13ff51bee64ad09c" />
+					<Co K="MinSoc" Def="80" U="21e0025f-00e7-16f9-14ffa86692454e1e" />
+					<Co K="MaxSpwr" U="21e00260-034c-c8c2-15ff42e990e965ec" />
+					<Co K="OL1" U="21e00261-0027-d4b0-16ff19ce6e29d318" />
+					<Co K="OL2" U="21e00262-01a1-66bd-17ff92e9fdde237d" />
+					<Co K="OL3" U="21e00263-0176-3ef2-18ff86a469cf75a7" />
+					<Co K="OL4" U="21e00264-00fa-d5c5-19ff45764a376031" />
+					<Co K="OL5" U="21e00265-000f-1405-1afff8b4ce660ddc" />
+					<Co K="OL6" U="21e00266-0265-01a2-1bff9daa436dd262" />
+					<Co K="OL7" U="21e00267-00d8-fa4c-1cff34fded25dbee" />
+					<Co K="OL8" U="21e00268-0347-3405-1dff78fb4d0b3de4" />
+					<Co K="OL9" U="21e00269-023a-21f3-1effa61c129c0f4b" />
+					<Co K="OL10" U="21e0026a-01a3-7f84-1fff7d3014dcf984" />
+					<Co K="OL11" U="21e0026b-00a2-1049-20ffa5c7f7b87bf8" />
+					<Co K="OL12" U="21e0026c-030e-195f-21ff948506de5723" />
+					<Co K="ONext" U="21e0026d-03c9-453a-22ff8220fb9c4673" />
+					<Co K="OMinSoc" U="21e0026e-0244-bb48-23ffa098be065a5b" />
+					<Co K="API" U="21e0026f-02f4-caf3-24ff84d13323b20a" />
+					<IoData Visu="true" Cr="21e00010-023e-8902-ffffcddb28bf76e5" Pr="21e00012-00d7-b993-ffff1add573b2d90" />
+					<Load Id="21e00270-0317-4d71-ffff196351e019f2" U="true" Na="Wallbox Easee" Ncu="true" An="true" Anc="true" OIdx="0" MinRt="300" SwPwr="1.5" MaxPwr="11" RT="45" ico="0000008e-00ff-0000-0000000000000000" />
+					<Load Id="21e00271-02de-11c3-ffff72127e775c6f" Na="" OIdx="1" RT="60" />
+					<Load Id="21e00272-012f-449f-ffffa99685f8641f" Na="" OIdx="2" RT="60" />
+					<Load Id="21e00273-0357-52da-ffff2382af5b417b" Na="" OIdx="3" RT="60" />
+					<Load Id="21e00274-034d-ab84-ffff46025ba7098d" Na="" OIdx="4" RT="60" />
+					<Load Id="21e00275-0092-4f83-ffff65a954173d07" Na="" OIdx="5" RT="60" />
+					<Load Id="21e00276-03d1-7176-ffff448944d437db" Na="" OIdx="6" RT="60" />
+					<Load Id="21e00277-02d2-8b19-ffffde84b14dc11e" Na="" OIdx="7" RT="60" />
+					<Load Id="21e00278-00da-5baf-ffff78992c5c780d" Na="" OIdx="8" RT="60" />
+					<Load Id="21e00279-00c4-1615-ffffc3286e53cbf3" Na="" OIdx="9" RT="60" />
+					<Load Id="21e0027a-01ef-22e6-fffff19b94331946" Na="" OIdx="10" RT="60" />
+					<Load Id="21e0027b-01da-771a-ffffee4412b0264b" Na="" OIdx="11" RT="60" />
+				</C>
+				<C Type="OutputRef" V="179" U="21e0027c-0126-7266-ffffba9abfc6a65d" Title="Easee-Lox Empfehlung Energiemanager (kW)" Px="8448" Py="3000" Px2="10560" Py2="3192" Cl="0,0,0" Nio="2" Ref="21e0015f-0308-69a6-ffff237be048e2c8" RefL="21e0015f-0308-69a6-ffff237be048e2c8" WF="131072" Analog="true" LinkRefType="74">
+					<Co K="AI" Nc="1" U="21e0027d-003e-91c4-00ff475457f4416a">
+						<In Input="21e00261-0027-d4b0-16ff19ce6e29d318" />
+					</Co>
+					<Co K="AQ" U="21e0027e-0210-6921-01ff7ee4754d90ce" />
+				</C>
+				<C Type="Text" V="179" U="21e00297-0130-889c-ffff99922186c49c" Title="Notiz" Px="1344" Py="192" Px2="10744" Py2="467" Cl="255,125,48" Text="SEITE 2 IST OPTIONAL: nur nötig, wenn der Loxone-Energiemanager den PV-Überschuss verteilt." />
+				<C Type="Text" V="179" U="21e00298-009c-ff51-ffffd93e58858f75" Title="Notiz" Px="1344" Py="522" Px2="12344" Py2="797" Cl="255,125,48" Text="Im Plugin (Seite Quellen) dazu „Empfehlung des Loxone-Energiemanagers“ wählen. Sonst diese Seite weglassen." />
+				<C Type="Text" V="179" U="21e00299-00f9-ff08-ffff5678bf1de985" Title="Notiz" Px="1344" Py="852" Px2="13344" Py2="1127" Cl="255,125,48" Text="„Nicht vollständig konfiguriert“ ist hier richtig: Netz, PV und Speicher muss jeder mit der eigenen Anlage verbinden." />
+				<C Type="Text" V="179" U="21e0029a-00c5-a175-ffff65fb65651b81" Title="Notiz" Px="1344" Py="4500" Px2="14144" Py2="4775" Cl="15,164,255" Text="Einschaltleistung (hier 1,5 kW) und Mindest-SoC (hier 80 %) nach dem Laden in der App prüfen, dort eingestellte Werte gelten." />
+				<C Type="Text" V="179" U="21e0029b-03f1-a63d-ffffe302e865f2d0" Title="Notiz" Px="1344" Py="4830" Px2="12244" Py2="5105" Cl="15,164,255" Text="Wer schon einen Energiemanager hat, ergänzt dort nur die Last „Wallbox Easee“ und verbindet deren Ausgang." />
+				<C Type="Text" V="179" U="21e0029c-0230-0b2d-ffff79d429565a73" Title="Notiz" Px="1344" Py="5700" Px2="13544" Py2="5975" Cl="15,164,255" Text="OHNE ENERGIEMANAGER: Netzleistung in W mit „Easee-Lox Netzleistung (W)“ verbinden (Bezug positiv, Einspeisung negativ)," />
+				<C Type="Text" V="179" U="21e0029d-0369-6cc3-ffffd64340c227b8" Title="Notiz" Px="1344" Py="6030" Px2="12744" Py2="6305" Cl="15,164,255" Text="falls das Plugin den Zähler nicht direkt per MQTT liest. Hausspeicher ebenso (Laden positiv, Entladen negativ)." />
+				<C Type="Text" V="179" U="21e0029e-038b-acc9-ffff336c6c88dc79" Title="Notiz" Px="1344" Py="6360" Px2="7544" Py2="6635" Cl="15,164,255" Text="Loxone rechnet meist in kW: vorher mit 1000 multiplizieren." />
+			</C>
+		</C>
+	</C>
+</ControlList>

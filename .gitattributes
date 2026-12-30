@@ -1,3 +1,6 @@
 * text=auto eol=lf
 *.png binary
 *.ico binary
+# Loxone-Dateien bytegenau lassen (CRLF, BOM)
+beispiel/*.Loxone -text
+beispiel/*.xml -text
