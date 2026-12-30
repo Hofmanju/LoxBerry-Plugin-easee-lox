@@ -127,7 +127,12 @@ type Engine struct {
 	// solange die Box keinen oder einen zu kleinen Sitzungswert meldet.
 	sessOwnWh   float64
 	sessionOver bool // Auto war weg: beim naechsten Anstecken neu zaehlen
-	lastTick    time.Time
+	// session.json (session.go): zuletzt geschrieben, Zeitpunkt, beim Start
+	// uebernommen
+	sessSaved    sessionFile
+	sessSavedAt  time.Time
+	sessRestored bool
+	lastTick     time.Time
 
 	// Regler
 	reg *regulator
@@ -206,6 +211,11 @@ func New(cfg *config.Config, paths Paths) *Engine {
 		alarmEntries: loadAlarm(paths.State),
 		published:    map[string]string{},
 		done:         make(chan struct{}),
+	}
+	e.restoreSessionLocked(time.Now())
+	if e.sessRestored {
+		log.Printf("Diese Ladung nach Neustart uebernommen: %.2f kWh (eigene Rechnung %.2f kWh, PV %.0f von %.0f Wh)",
+			e.sessionKWh, e.sessOwnWh/1000, e.sessPVWh, e.sessTotalWh)
 	}
 	return e
 }
@@ -1070,6 +1080,7 @@ func (e *Engine) tick(now time.Time) {
 		}
 	}
 	e.lastTick = now
+	e.saveSessionLocked(now, false)
 	first := e.batteryFirst
 	events, act := e.regulateLocked(now)
 	e.testEnded = false
@@ -1840,6 +1851,9 @@ func (e *Engine) writeLive(now time.Time) {
 func (e *Engine) Close() {
 	e.closeOnce.Do(func() {
 		close(e.done)
+		e.mu.Lock()
+		e.saveSessionLocked(time.Now(), true)
+		e.mu.Unlock()
 		if e.client != nil && e.client.IsConnected() {
 			e.client.Publish(e.topic("bridge/signalr"), 1, true, "disconnected").WaitTimeout(time.Second)
 			e.client.Publish(e.topic("bridge/status"), 1, true, "0").WaitTimeout(time.Second)

@@ -85,6 +85,7 @@ dort Vorrang; die Werte hier sind dann nur Startwerte.
 | `config/plugins/easeelox/secret.key` | Schlüssel für die Passwörter |
 | `config/plugins/easeelox/state.json` | zuletzt gesetzter Modus und Vorgaben |
 | `config/plugins/easeelox/alarm.json` | zuletzt gelesene Weckereinträge |
+| `config/plugins/easeelox/session.json` | Zähler der laufenden Ladung („Diese Ladung“, PV-Anteil), übersteht Neustart und Update |
 | `config/plugins/easeelox/loxone_token.json` | Token für den Miniserver |
 | `data/plugins/easeelox/decisions.log` | Entscheidungsprotokoll, 14 Tage |
 | `log/plugins/easeelox/easeelox.log` | Dienst-Log |

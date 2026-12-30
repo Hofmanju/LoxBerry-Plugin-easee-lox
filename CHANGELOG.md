@@ -2,6 +2,9 @@
 
 Neueste zuerst.
 
+- **0.3.37** (2026-12-30, Vorabversion): „Diese Ladung“ und PV-Anteil überstehen Neustart und Plugin-Update
+  - Die Zähler der laufenden Ladung werden jede Minute und beim Beenden in `session.json` gesichert und nach dem Neustart übernommen, solange das Auto angesteckt bleibt
+  - Ab- und Anstecken während der Dienst nicht läuft, bemerkt das Plugin nicht; die Datei gilt deshalb höchstens 12 Stunden
 - **0.3.36** (2026-12-29, Vorabversion): Weckereinträge mit Betriebsart (Feiertag, Urlaub, Freier Tag/Schulferien) zählen als Ladeziel
   - Das Plugin liest vom Miniserver, welcher Eintrag als nächster weckt. Hängt er an einer dieser Betriebsarten, gelten an dem Tag nur die Einträge mit dieser Betriebsart, sonst die nach Wochentag
   - Protokoll nennt die nächste Weckzeit laut Miniserver und nach jedem Verbinden die Weckereinträge als Rohdaten
