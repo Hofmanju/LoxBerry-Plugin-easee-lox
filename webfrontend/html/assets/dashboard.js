@@ -38,7 +38,12 @@ window.EASEEDASH = (function () {
         '<div class="ed-line" data-id="ctl-l"></div><div class="ed-s" data-id="ctl-s"></div></div>' +
     '</div></div><div class="ed-tiles">' +
       tile('grid', 'Netz') + tile('surplus', 'Überschuss') + tile('bat', 'Hausspeicher') + tile('car', 'Fahrzeug') + tile('session', 'Diese Ladung') +
-    '</div>';
+    '</div><div class="ed-card ed-energy"><div class="ed-k">Geladene Energie</div><div class="ed-sums">' +
+      sum('day', 'Heute') + sum('week', 'Diese Woche') + sum('month', 'Dieser Monat') + sum('year', 'Dieses Jahr') +
+    '</div><div class="ed-s" data-id="e-note"></div></div><div class="ed-note" data-id="note"></div>';
+  function sum(id, name) {
+    return '<div class="ed-sum"><div class="ed-k">' + name + '</div><div class="ed-v" data-id="e-' + id + '">–</div></div>';
+  }
   function phaseRow(n) {
     return '<div class="ed-phase"><span class="n">L' + n + '</span><div class="ed-track"><div class="ed-bar" data-id="bar' + n + '"></div><div class="ed-tick" data-id="tick' + n + '"></div></div>' +
       '<span class="a" data-id="a' + n + '">–</span><span class="u" data-id="u' + n + '"></span></div>';
@@ -83,6 +88,15 @@ window.EASEEDASH = (function () {
       }
       text('phases-s', (ticks.length ? 'Strich: freigegebener Strom, ' + amps(Math.max.apply(null, ticks)) + (ticks.length === 1 ? ' auf einer Phase' : '') + '. ' : '') +
         'Skala bis ' + amps(scale) + (d.currents_time ? '. Letzte Strommessung ' + d.currents_time + ' Uhr' : ''));
+    }
+
+    function showEnergy(e) {
+      var keys = ['day', 'week', 'month', 'year'], i, v;
+      for (i = 0; i < 4; i++) {
+        v = e ? e[keys[i]] : null;
+        value('e-' + keys[i], known(v) ? [num(v, v < 100 ? 1 : 0), 'kWh'] : ['–', '']);
+      }
+      text('e-note', e && e.since ? 'Gezählt ab ' + e.since + '. Frühere Ladungen konnte die Easee-Cloud noch nicht liefern.' : '');
     }
 
     function showPlan(d) {
@@ -148,7 +162,7 @@ window.EASEEDASH = (function () {
       dot('dot', d.status_code === 9 ? 'imp' : charging ? 'wb' : '');
       value('power', known(d.power_w) ? [num(d.power_w / 1000, 2), 'kW'] : ['–', '']);
       text('power-s', known(d.power_w) ? (charging && d.phases ? 'Ladeleistung, ' + d.phases + '\u2011phasig' : 'Ladeleistung') : '');
-      showPhases(d); showPlan(d); showControl(d);
+      showPhases(d); showPlan(d); showControl(d); showEnergy(d.energy);
 
       value('grid', power(known(w) ? Math.abs(w) : w));
       text('grid-s', !known(w) ? 'kein aktueller Wert' : Math.abs(w) < 10 ? 'ausgeglichen' : w > 0 ? 'Bezug' : 'Einspeisung');
@@ -191,6 +205,12 @@ window.EASEEDASH = (function () {
         else failed('Keine Verbindung zum LoxBerry. Neuer Versuch läuft.');
       };
       x.send();
+    }
+    // Mit Anmeldung: iOS fragt das LoxBerry-Login nur in Safari ab, nicht in
+    // einer Web-App vom Home-Bildschirm.
+    if (opt.login && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+      text('note', 'Für den Home-Bildschirm: beim Hinzufügen „Als Web-App öffnen“ ausschalten. Dann öffnet sich die Seite in Safari und die LoxBerry-Anmeldung funktioniert.');
+      el.note.style.display = 'block';
     }
     poll();
     setInterval(poll, POLL_MS);

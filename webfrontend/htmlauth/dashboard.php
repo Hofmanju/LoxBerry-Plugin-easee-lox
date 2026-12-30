@@ -15,4 +15,4 @@ if (isset($_GET["data"])) {
     exit;
 }
 $plugin = basename(__DIR__);
-ed_send_page(getenv("ED_ASSETS") ?: "/plugins/$plugin/assets", "dashboard.php?data=1");
+ed_send_page(getenv("ED_ASSETS") ?: "/plugins/$plugin/assets", "dashboard.php?data=1", true);

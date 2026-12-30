@@ -157,7 +157,16 @@ func runEasee(ctx context.Context, cfg *config.Config, eng *core.Engine, logLeve
 	go auth.RunBackgroundRefresh(ctx)
 
 	// Befehle an die Box: Regler (live) und Phasentest.
-	eng.SetControl(&boxControl{client: easee.NewClient(auth), chargerID: cfg.Easee.ChargerID})
+	client := easee.NewClient(auth)
+	eng.SetControl(&boxControl{client: client, chargerID: cfg.Easee.ChargerID})
+	go eng.EnergyHistory(ctx, func(ctx context.Context, from, to time.Time) ([]core.PastSession, error) {
+		list, err := client.Sessions(ctx, cfg.Easee.ChargerID, from, to)
+		out := make([]core.PastSession, 0, len(list))
+		for _, s := range list {
+			out = append(out, core.PastSession{End: s.End, KWh: s.KWh})
+		}
+		return out, err
+	})
 
 	hub := easee.NewHub(auth, []string{cfg.Easee.ChargerID}, eng.HandleObservation, logLevel)
 	hub.OnState = eng.HandleSignalRState

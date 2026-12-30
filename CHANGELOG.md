@@ -2,6 +2,13 @@
 
 Neueste zuerst.
 
+- **0.3.40** (2026-12-30, Vorabversion): Dashboard überarbeitet
+  - Geladene Energie heute, diese Woche, diesen Monat und dieses Jahr. Übersteht Neustart und Update; frühere Ladungen des Jahres kommen, wenn möglich, aus der Easee-Cloud
+  - Fehler behoben: Der Link ohne Anmeldung führte auf „Fehler 404, /plugins/plugins/“, wenn die Oberfläche ohne `index.cgi` in der Adresse geöffnet war
+  - Home-Bildschirm am iPhone: Die Seite mit Anmeldung meldet sich nicht mehr als Web-App, weil iOS dort das Passwort nicht abfragt. Hinweis dazu in der Oberfläche
+  - Aussehen wie der LoxBerry, hell und dunkel; Menü am Handy wieder in einer Zeile; Hilfe-Knopf führt zur Dokumentation
+  - Hinweise: Zugriff von unterwegs nur über VPN
+  - Am Regler ändert sich nichts
 - **0.3.39** (2026-12-30, Vorabversion): Dashboard mit den wichtigsten Livewerten
   - Ladeleistung, Strom und Spannung je Phase, Regelung mit Begründung, voraussichtlicher Start der Zielladung, Netz, Überschuss, Hausspeicher, Fahrzeug
   - In der Oberfläche (Seite „Dashboard“), als eigene Seite mit Anmeldung und auf Wunsch ohne Anmeldung (Standard: aus). Nur Anzeige

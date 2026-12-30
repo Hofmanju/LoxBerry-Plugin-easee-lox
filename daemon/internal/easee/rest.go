@@ -265,3 +265,45 @@ func (c *Client) SetCircuitDynamicCurrent(ctx context.Context, ref CircuitRef, p
 	body := map[string]int{"phase1": p1, "phase2": p2, "phase3": p3, "timeToLive": 0}
 	return c.doJSON(ctx, http.MethodPost, fmt.Sprintf("/sites/%d/circuits/%d/dynamicCurrent", ref.SiteID, ref.CircuitID), body, nil)
 }
+
+// ChargeSession ist ein abgeschlossener Ladevorgang.
+type ChargeSession struct {
+	End time.Time
+	KWh float64
+}
+
+// Sessions holt die Ladevorgaenge der Wallbox im Zeitraum. Pfad wie in
+// pyeasee (get_sessions_between_dates), Feldnamen laut
+// developer.easee.com/docs/consumption-report-types. Easee erlaubt hier
+// hoechstens 10 Abrufe je Stunde.
+func (c *Client) Sessions(ctx context.Context, chargerID string, from, to time.Time) ([]ChargeSession, error) {
+	const f = "2006-01-02T15:04:05Z"
+	path := "/sessions/charger/" + chargerID + "/sessions/" + from.UTC().Format(f) + "/" + to.UTC().Format(f)
+	var raw []struct {
+		Disconnected *string `json:"carDisconnected"`
+		KWh          float64 `json:"kiloWattHours"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, path, nil, &raw); err != nil {
+		return nil, err
+	}
+	var out []ChargeSession
+	for _, r := range raw {
+		if r.Disconnected == nil {
+			continue // laeuft noch
+		}
+		if end := parseTime(*r.Disconnected); !end.IsZero() {
+			out = append(out, ChargeSession{End: end, KWh: r.KWh})
+		}
+	}
+	return out, nil
+}
+
+// parseTime liest Zeiten mit und ohne Zeitzone (ohne = UTC).
+func parseTime(s string) time.Time {
+	for _, f := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999"} {
+		if t, err := time.Parse(f, s); err == nil && t.Year() > 2000 {
+			return t
+		}
+	}
+	return time.Time{}
+}

@@ -11,7 +11,7 @@ use warnings;
 my $cgi = CGI->new;
 # lbheader() sendet den HTTP-Header selbst; $htmlhead landet im <head>.
 our $htmlhead = '<link rel="icon" type="image/x-icon" href="favicon.ico">';
-LoxBerry::Web::lbheader("Easee-Lox");
+LoxBerry::Web::lbheader("Easee-Lox", "https://github.com/Hofmanju/LoxBerry-Plugin-easee-lox#dokumentation");
 print <<'HTML';
 <style>
 .el-app {
@@ -80,7 +80,7 @@ print <<'HTML';
   transition: transform .15s, background .15s;
 }
 .el-app .toggle[data-checked="true"] { background: var(--acc); border-color: var(--acc); }
-.el-app .toggle[data-checked="true"]::after { transform: translateX(16px); background: #000; }
+.el-app .toggle[data-checked="true"]::after { transform: translateX(16px); background: #fff; }
 .el-app .checkfield label { flex: 1; cursor: pointer; }
 
 .el-app .field { margin-bottom: 14px; }
@@ -90,9 +90,9 @@ print <<'HTML';
 .el-app .row .field { flex: 1; }
 .el-app .checkfield { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
 
-.el-app .btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: opacity .15s; }
+.el-app .btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border-radius: var(--lb-btn-radius, 4px); border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: opacity .15s; }
 .el-app .btn:hover { opacity: .85; }
-.el-app .btn-primary { background: var(--acc); color: #000; }
+.el-app .btn-primary { background: var(--lb-btn-primary-bg, var(--acc)); color: var(--lb-btn-primary-text, #fff); }
 .el-app .btn-secondary { background: var(--surf2); color: var(--txt); border: 1px solid var(--brd); }
 .el-app .btn-danger { background: var(--danger); color: #fff; }
 .el-app .btn-sm { padding: 6px 12px; font-size: 13px; }
@@ -153,7 +153,7 @@ print <<'HTML';
   .el-app .shell { flex-direction: column; min-height: 0; overflow: visible; border-radius: 0; border: none; }
   .el-app .sidebar { width: 100%; flex-direction: row; flex-shrink: 0; border-right: none; border-bottom: 1px solid var(--brd); }
   .el-app .sidebar-logo { display: none; }
-  .el-app .nav { flex-direction: row; padding: 0; overflow-x: auto; }
+  .el-app .nav { display: flex; min-width: 0; flex-direction: row; padding: 0; overflow-x: auto; }
   .el-app .nav-item { flex-direction: column; gap: 3px; padding: 10px 14px; font-size: 11px; white-space: nowrap; border-left: none; border-bottom: 3px solid transparent; min-height: 52px; justify-content: center; align-items: center; }
   .el-app .nav-item.active { border-left-color: transparent; border-bottom-color: var(--acc); }
   .el-app .main { padding: 16px; overflow-y: visible; display: block; }
@@ -264,11 +264,13 @@ print <<'HTML';
     <h2>Dashboard</h2>
     <div id="dash-app" style="margin-bottom:16px"></div>
     <div class="card">
-      <div class="card-title">Als eigene Seite (Handy, Tablet, von außen)</div>
+      <div class="card-title">Als eigene Seite (Handy, Tablet)</div>
       <div class="field"><label>Mit LoxBerry-Anmeldung</label><a class="mono" id="dash-link-auth" target="_blank" rel="noopener" data-ajax="false"></a></div>
       <div class="checkfield" style="margin-top:18px"><div class="toggle" id="dash-public" onclick="toggleDashPublic()"></div><label onclick="toggleDashPublic()">Zusätzlich ohne Anmeldung freigeben</label></div>
       <div class="field" id="dash-public-field"><label>Ohne Anmeldung</label><a class="mono" id="dash-link-public" target="_blank" rel="noopener" data-ajax="false"></a></div>
-      <div class="hint">Wirkt sofort. Beide Seiten zeigen nur an, bedienen lässt sich dort nichts. Wer die Adresse ohne Anmeldung erreicht, sieht auch, ob das Fahrzeug da ist und bis wann es geladen sein soll. Von außen gilt derselbe Weg wie für den LoxBerry selbst: Adresse von außen, dahinter der gleiche Pfad.</div>
+      <div class="hint">Wirkt sofort. Beide Seiten zeigen nur an, bedienen lässt sich dort nichts. Ohne Anmeldung sieht jeder im Heimnetz auch, ob das Fahrzeug da ist und bis wann es geladen sein soll.</div>
+      <div class="hint"><b>Home-Bildschirm am iPhone oder iPad:</b> Am einfachsten die Adresse ohne Anmeldung ablegen. Bei der Adresse mit Anmeldung beim Hinzufügen „Als Web-App öffnen“ ausschalten, denn iOS fragt das LoxBerry-Passwort nur in Safari ab.</div>
+      <div class="hint"><b>Unterwegs:</b> nur über VPN ins Heimnetz, dann gelten dieselben Adressen. Den LoxBerry nicht per Portfreigabe ins Internet stellen.</div>
     </div>
   </section>
 
@@ -1022,9 +1024,10 @@ async function pollLive() {
 // ── Dashboard ─────────────────────────────────────────────────────────
 // Dieselbe Ansicht wie auf den eigenen Seiten (webfrontend/html/assets).
 let DASH = null;
-const PLUGIN_DIR = location.pathname.split('/').filter(Boolean).slice(-2)[0];
+// Der LoxBerry oeffnet die Seite auch als /admin/plugins/<Ordner>/ ohne index.cgi.
+const PLUGIN_DIR = (location.pathname.match(/\/plugins\/([^\/]+)/) || [])[1] || 'easeelox';
 function showDashboard() {
-  const a = location.origin + location.pathname.replace(/[^\/]*$/, '') + 'dashboard.php';
+  const a = location.origin + '/admin/plugins/' + PLUGIN_DIR + '/dashboard.php';
   const p = location.origin + '/plugins/' + PLUGIN_DIR + '/';
   [['dash-link-auth', a], ['dash-link-public', p]].forEach(([id, url]) => { byId(id).href = url; byId(id).textContent = url; });
   applyDashPublic();

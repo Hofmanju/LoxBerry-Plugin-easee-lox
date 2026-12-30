@@ -27,16 +27,44 @@ in `config.json`, wirkt sofort, der Dienst läuft weiter).
 - **Regelung:** Entscheidung des Reglers mit Begründung, zuletzt gesendeter
   Strom, Phasenwechsel heute
 - Netz, Überschuss, Hausspeicher, Fahrzeug, Diese Ladung
+- **Geladene Energie:** heute, diese Woche (ab Montag), dieser Monat, dieses Jahr
+
+Das Aussehen folgt dem LoxBerry (`--lb-*` aus dessen `design-tokens.css`). Die
+eigenen Seiten richten sich nach der Einstellung Hell/Dunkel des Geräts.
+
+## Geladene Energie
+
+Der Dienst zählt die Ladeleistung über die Zeit, je Kalendertag, und gleicht
+mit dem Gesamtzähler der Wallbox ab (kommt etwa stündlich). Lief der Dienst
+nicht, trägt er die fehlende Energie so nach. Die Tageswerte liegen in
+`config/plugins/easeelox/energy.json` und überstehen Neustart und Update.
+
+Die Zeit vor der ersten Zählung holt er einmal aus den Ladevorgängen der
+Easee-Cloud, ab Jahresbeginn. Diese zählen an dem Tag, an dem das Fahrzeug
+abgesteckt wurde. Liefert die Cloud nichts, versucht er es alle 6 Stunden
+wieder, und das Dashboard nennt den Tag, ab dem gezählt ist. Eine beim ersten
+Start laufende Ladung zählt ganz zu diesem Tag.
 
 Werte, die älter als 60 s sind, erscheinen blass mit einem Hinweis.
 
-## Zugriff von außen
+## Auf dem Home-Bildschirm (iPhone, iPad)
 
-Beide Seiten liegen auf demselben Webserver wie der LoxBerry. Wer den LoxBerry
-schon von außen erreicht, nimmt dieselbe Adresse mit den Pfaden oben. Das
-Plugin ändert nichts an Router, Portfreigaben oder Reverse Proxy.
+- **Ohne Anmeldung** (empfohlen): Adresse in Safari öffnen, Teilen, „Zum
+  Home-Bildschirm“. Sie öffnet sich als eigene App.
+- **Mit Anmeldung:** beim Hinzufügen den Schalter „Als Web-App öffnen“
+  ausschalten (gibt es ab iOS 26, dort ist er eingeschaltet). Die Seite öffnet
+  sich dann in Safari. Als Web-App fragt iOS das LoxBerry-Passwort nicht ab,
+  die Seite bliebe leer. Ein früher abgelegtes Symbol löschen und neu anlegen.
 
-Ohne Anmeldung sieht jeder, der die Adresse kennt, auch, ob das Fahrzeug da ist
-und bis wann es geladen sein soll. Ausgegeben werden nur die Werte aus
+Das Passwort nicht in die Adresse schreiben.
+
+## Unterwegs
+
+Nur über VPN ins Heimnetz, dann gelten dieselben Adressen. Den LoxBerry nicht
+ins Internet stellen, also keine Portfreigabe und keinen Reverse Proxy
+einrichten.
+
+Ohne Anmeldung sieht jeder im Heimnetz auch, ob das Fahrzeug da ist und bis wann
+es geladen sein soll. Ausgegeben werden nur die Werte aus
 `webfrontend/html/dashboard_common.php`: keine Zugangsdaten, keine
 Seriennummer, keine Einstellungen.

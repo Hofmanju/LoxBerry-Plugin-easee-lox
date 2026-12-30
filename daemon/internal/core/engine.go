@@ -132,6 +132,10 @@ type Engine struct {
 	sessSaved    sessionFile
 	sessSavedAt  time.Time
 	sessRestored bool
+	// Ladeenergie je Tag (energy.go)
+	energy        energyFile
+	energyDirty   bool
+	energySavedAt time.Time
 	// recGuard: Ueberschuss aus der Empfehlung ist gerade durch Netzbezug
 	// oder Akku-Entladung begrenzt (regInput.GuardNow)
 	recGuard bool
@@ -218,6 +222,7 @@ func New(cfg *config.Config, paths Paths) *Engine {
 		done:         make(chan struct{}),
 	}
 	e.restoreSessionLocked(time.Now())
+	e.energy = loadEnergy(paths.State, cfg.Easee.ChargerID, time.Now())
 	if e.sessRestored {
 		log.Printf("Diese Ladung nach Neustart uebernommen: %.2f kWh (eigene Rechnung %.2f kWh, PV %.0f von %.0f Wh)",
 			e.sessionKWh, e.sessOwnWh/1000, e.sessPVWh, e.sessTotalWh)
@@ -889,6 +894,7 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 			e.sessionKWh = math.Max(e.sessionKWh, f)
 		case obsLifetimeKWh:
 			e.totalKWh = f
+			e.energyMeterLocked(time.Now(), o.Timestamp, f)
 		case obsDynamicCurrent:
 			e.dynCurrent, e.dynKnown = f, true
 		case obsMaxCurrent:
@@ -1078,6 +1084,7 @@ func (e *Engine) tick(now time.Time) {
 
 	if dtH := now.Sub(e.lastTick).Hours(); !e.lastTick.IsZero() && e.signalr == "connected" && dtH > 0 && dtH < 0.1 {
 		e.sessOwnWh += e.powerW * dtH
+		e.energyTickLocked(now, e.powerW*dtH/1000)
 	}
 	// PV-Anteil: was die Wallbox zieht, minus Netzbezug und Batterie-
 	// Entladung, ist PV. Naeherung, solange keine eigenen Messwerte vorliegen.
@@ -1716,6 +1723,7 @@ type Live struct {
 	Surplus    liveSurplus           `json:"surplus"`
 	Control    liveControl           `json:"control"`
 	Plan       livePlan              `json:"plan"`
+	Energy     liveEnergy            `json:"energy"`
 	Box        liveBox               `json:"box"`
 	Sources    map[string]liveSource `json:"sources"`
 	Raw        []liveRaw             `json:"raw"`
@@ -1828,6 +1836,7 @@ func (e *Engine) writeLive(now time.Time) {
 		Settings:   e.settings,
 		Control:    liveControl{Mode: e.cfg.Control.Mode, Target: e.target, Sent: e.sent, PhaseAuto: e.cfg.Control.PhaseAuto, Shadow: shadowPtr(e.shadowTarget, e.cfg.Control.PhaseAuto)},
 		Plan:       e.forecast,
+		Energy:     e.energyLiveLocked(time.Now()),
 		Box: liveBox{
 			PhaseMode: e.phaseMode, OutputPhase: e.outputPhase, Phases: e.phasesLocked(),
 			Currents: e.phaseCurrent, CircuitDynamic: e.circuitDyn, ChargerDynamic: e.dynCurrent,
@@ -1873,6 +1882,7 @@ func (e *Engine) Close() {
 		close(e.done)
 		e.mu.Lock()
 		e.saveSessionLocked(time.Now(), true)
+		e.saveEnergyLocked(time.Now(), true)
 		e.mu.Unlock()
 		if e.client != nil && e.client.IsConnected() {
 			e.client.Publish(e.topic("bridge/signalr"), 1, true, "disconnected").WaitTimeout(time.Second)

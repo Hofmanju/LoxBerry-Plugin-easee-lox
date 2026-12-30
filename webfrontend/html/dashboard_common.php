@@ -52,6 +52,13 @@ function ed_data() {
     $sent = $ctl["sent"] ?? [];
     $sentAt = strtotime($sent["at"] ?? "") ?: 0;
     $warning = $t("warning");
+    $en = $l["energy"] ?? null;
+    if (is_array($en)) {
+        // Hinweis nur, solange im laufenden Jahr Ladungen fehlen koennen.
+        $since = (string)($en["since"] ?? "");
+        $energy = ["since" => $since > date("Y") . "-01-01" ? date("d.m.Y", (int)strtotime($since)) : ""];
+        foreach (["day", "week", "month", "year"] as $k) $energy[$k] = ed_num($en[$k] ?? null);
+    }
     return [
         "ok" => true,
         "age" => max(0, time() - (int)filemtime($file)),
@@ -80,6 +87,7 @@ function ed_data() {
         "car_soc" => $n("car_soc"),
         "session_kwh" => $n("session_kwh"),
         "session_pv" => $n("session_pv_share"),
+        "energy" => $energy ?? null,
         "switches" => $n("phase_switches_today"),
         "control" => (string)($ctl["mode"] ?? ""),
         "charge" => !empty($ctl["target"]["charge"]),
@@ -116,30 +124,36 @@ function ed_version() {
 }
 
 // Vollbildseite. $assets und $data: Adressen relativ zur aufrufenden Seite.
-function ed_send_page($assets, $data) {
+// $login: Seite hinter der LoxBerry-Anmeldung. Sie gibt sich nicht als Web-App
+// aus, denn dort fragt iOS die Anmeldung nicht ab und die Seite bliebe leer.
+function ed_send_page($assets, $data, $login = false) {
     header("X-Robots-Tag: noindex, nofollow");
     header("Cache-Control: no-cache");
     $v = ed_version();
     $a = htmlspecialchars($assets, ENT_QUOTES);
     $d = htmlspecialchars(json_encode($data, JSON_UNESCAPED_SLASHES), ENT_NOQUOTES);
+    $app = $login ? "" : '<meta name="apple-mobile-web-app-capable" content="yes">'
+        . '<meta name="mobile-web-app-capable" content="yes">'
+        . '<meta name="apple-mobile-web-app-status-bar-style" content="default">';
+    $l = $login ? "true" : "false";
     echo <<<HTML
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="de" class="ed-page"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="color-scheme" content="light dark">
+$app
 <meta name="apple-mobile-web-app-title" content="Wallbox">
-<meta name="theme-color" content="#0c1720">
+<meta name="theme-color" content="#f7f7f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#262626" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="$a/icon.png">
 <link rel="icon" type="image/png" href="$a/icon.png">
 <title>Wallbox</title>
 <link rel="stylesheet" href="$a/dashboard.css?v=$v">
-</head><body class="ed-page">
+</head><body>
 <div id="ed-app"></div>
 <script src="$a/dashboard.js?v=$v"></script>
-<script>EASEEDASH.init({el: document.getElementById('ed-app'), url: $d, full: true});</script>
+<script>EASEEDASH.init({el: document.getElementById('ed-app'), url: $d, full: true, login: $l});</script>
 </body></html>
 HTML;
 }
