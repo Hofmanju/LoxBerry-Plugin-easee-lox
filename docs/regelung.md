@@ -61,6 +61,16 @@ Unabhängig vom Modus gilt:
 | `loxone` | Loxone schickt den fertigen Überschuss auf `in/surplus_w` |
 | `recommend` | Empfehlung des Loxone-Energiemanagers (`in/recommend_kw`) plus Spielraum (`tolerance_w`), begrenzt durch die eigene Netzmessung. Hausspeicher-Vorrang macht dann Loxone |
 
+### Ruhige Regelung mit der Quelle `recommend`
+
+- Sinkt die Empfehlung, sinkt der Ladestrom erst, wenn sie 20 s lang kleiner
+  bleibt. Kurze Sprünge des Energiemanagers ändern den Strom also nicht.
+- Echter Bezug (Netz plus Hausspeicher-Entladung) über dem Spielraum senkt
+  sofort ab. Während der 20 s kann der Hausspeicher deshalb höchstens den
+  Spielraum (200 W, mit Zuschuss 700 W) beisteuern.
+- Nach einer Pause startet die Ladung erst wieder, wenn die Empfehlung 2 min
+  ohne Einbruch reicht (oder `start_delay_s`, wenn das länger ist).
+
 ### Hausspeicher (Quelle `grid`)
 
 - Netzleistung nach Umrechnung: Bezug positiv, Einspeisung negativ.

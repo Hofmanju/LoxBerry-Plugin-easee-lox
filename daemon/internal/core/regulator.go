@@ -41,9 +41,14 @@ type regInput struct {
 	Surplus      float64 // gemittelter Ueberschuss in W (inkl. aktueller Ladeleistung)
 	SurplusNow   float64 // aktueller Wert; faellt er unter den Mittelwert, wird sofort abgesenkt
 	BoostW       float64 // Hausspeicher-Zuschuss: so viel darf zur naechsten Ampere-Stufe fehlen
-	BoxPhases    int     // von der Box gemeldet, 0 = unbekannt
-	BoxMaxA      int     // Maximalstrom der Box (Observation 47), 0 = unbekannt
-	BoxCharging  bool    // Box meldet "laedt" (opMode 3)
+	// Recommend: Ueberschuss ist die Loxone-Empfehlung (+ Spielraum).
+	// GuardNow: SurplusNow ist durch echten Netzbezug/Akku-Entladung
+	// begrenzt (nicht nur durch eine kleinere Empfehlung).
+	Recommend   bool
+	GuardNow    bool
+	BoxPhases   int  // von der Box gemeldet, 0 = unbekannt
+	BoxMaxA     int  // Maximalstrom der Box (Observation 47), 0 = unbekannt
+	BoxCharging bool // Box meldet "laedt" (opMode 3)
 	// CanSwitch: Phasenwechsel moeglich. Im Live-Betrieb erst nach dem
 	// Phasentest; im Trockenlauf wird er simuliert.
 	CanSwitch bool
@@ -70,6 +75,7 @@ type regulator struct {
 	phases   int
 
 	lackSince          time.Time // Pause im Modus PV
+	recDownSince       time.Time // Empfehlung kleiner als der Strom (recDownHold)
 	start              startTimer
 	upSince, downSince time.Time // Phasenwechsel
 	lastStop           time.Time
@@ -251,6 +257,15 @@ func (r *regulator) step(in regInput) (Target, []string) {
 
 const noSurplusText = "kein gültiger Überschuss"
 
+const (
+	// recDownHold: so lange muss die Loxone-Empfehlung kleiner bleiben,
+	// bevor der Strom deswegen sinkt.
+	recDownHold = 20 * time.Second
+	// recRestartStable: nach einer Pause muss die Empfehlung so lange
+	// ohne Einbruch reichen, bevor wieder gestartet wird.
+	recRestartStable = 2 * time.Minute
+)
+
 // Boosting meldet, ob gerade der Startschub laeuft.
 func (r *regulator) Boosting() bool { return !r.boostStart.IsZero() }
 
@@ -382,8 +397,17 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 	maxA := r.maxCurrent(p)
 	// Absenken schnell: der kleinere Wert aus Mittel und aktuellem Wert
 	// bestimmt den Strom. Erhoehen nur ueber den Mittelwert.
+	// Mit der Loxone-Empfehlung als Quelle zaehlt eine kleinere Empfehlung
+	// erst, wenn sie recDownHold lang kleiner bleibt (sie springt oft nur
+	// kurz); echter Netzbezug/Akku-Entladung (GuardNow) senkt sofort ab.
 	pvW := surplus
-	if in.SurplusValid && in.SurplusNow+in.BoostW < pvW {
+	low := in.SurplusValid && in.SurplusNow+in.BoostW < pvW
+	if in.Recommend && !in.GuardNow {
+		low = held(low, &r.recDownSince, in.Now, recDownHold)
+	} else {
+		r.recDownSince = time.Time{}
+	}
+	if low {
 		pvW = in.SurplusNow + in.BoostW
 	}
 	pvA := r.ampsFor(pvW, p)
@@ -419,7 +443,18 @@ func (r *regulator) decideMode(in regInput, fixed, modeChanged bool, ev []string
 		r.lackSince = time.Time{}
 		locked := !r.lastStop.IsZero() && in.Now.Sub(r.lastStop) < secs(r.ctl.RestartLockS)
 		delay := secs(r.ctl.StartDelayS)
-		r.start.step(in.Now, in.SurplusValid, enough, delay)
+		startOK := enough
+		if in.Recommend && !r.lastStop.IsZero() {
+			// Neustart nach einer Pause erst, wenn die Empfehlung
+			// recRestartStable lang reicht; ein Einbruch beginnt von vorn.
+			delay = max(delay, recRestartStable)
+			startOK = enough && in.SurplusValid && in.SurplusNow >= need
+		}
+		r.start.step(in.Now, in.SurplusValid, startOK, delay)
+		if !startOK && in.Recommend && !r.lastStop.IsZero() {
+			r.start.have = 0
+		}
+		enough = startOK
 		if in.SurplusValid && enough && r.start.have >= delay && !locked {
 			r.charging = true
 			ev = append(ev, fmt.Sprintf("Start: Überschuss %.0f W reicht für %d A auf %d Phase(n)", surplus, r.ch.MinCurrent, p))

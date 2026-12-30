@@ -2,6 +2,9 @@
 
 Neueste zuerst.
 
+- **0.3.38** (2026-12-30, Vorabversion): Ruhigere Regelung mit der Empfehlung des Energiemanagers
+  - Ladestrom sinkt erst, wenn die Empfehlung 20 s lang kleiner bleibt; echter Bezug über dem Spielraum senkt weiter sofort ab
+  - Nach einer Pause erst wieder Start, wenn die Empfehlung 2 min ohne Einbruch reicht
 - **0.3.37** (2026-12-30, Vorabversion): „Diese Ladung“ und PV-Anteil überstehen Neustart und Plugin-Update
   - Die Zähler der laufenden Ladung werden jede Minute und beim Beenden in `session.json` gesichert und nach dem Neustart übernommen, solange das Auto angesteckt bleibt
   - Ab- und Anstecken während der Dienst nicht läuft, bemerkt das Plugin nicht; die Datei gilt deshalb höchstens 12 Stunden

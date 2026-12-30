@@ -132,7 +132,10 @@ type Engine struct {
 	sessSaved    sessionFile
 	sessSavedAt  time.Time
 	sessRestored bool
-	lastTick     time.Time
+	// recGuard: Ueberschuss aus der Empfehlung ist gerade durch Netzbezug
+	// oder Akku-Entladung begrenzt (regInput.GuardNow)
+	recGuard bool
+	lastTick time.Time
 
 	// Regler
 	reg *regulator
@@ -999,6 +1002,7 @@ func (e *Engine) tick(now time.Time) {
 		}
 		e.spielraumW = spiel
 		in.BoostW = 0
+		e.recGuard = false
 		// Loxone sendet die Empfehlung nur bei Aenderung (retained). Mit
 		// aktueller Netzmessung greift die Sicherung unten, dann gilt der
 		// letzte Wert unbegrenzt; ohne Netzmessung nur, solange er frisch ist.
@@ -1030,6 +1034,14 @@ func (e *Engine) tick(now time.Time) {
 			e.batteryShare = share
 			if own+spiel < avail {
 				avail = own + spiel
+				// Sofort absenken nur bei echtem Bezug (Netz plus Akku-
+				// Entladung) ueber dem Spielraum; sonst wartet der Regler
+				// recDownHold wie bei einer kleineren Empfehlung.
+				imp := math.Max(e.grid.v, 0)
+				if in.BatteryValid && in.BatteryW < 0 {
+					imp -= in.BatteryW
+				}
+				e.recGuard = imp > spiel
 			}
 		}
 		e.surplusNow, e.surplusValid = avail, true
@@ -1163,6 +1175,8 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		Surplus:      e.surplusAvg,
 		SurplusNow:   e.surplusNow,
 		BoostW:       e.boostW,
+		Recommend:    e.cfg.Sources.SurplusMode == "recommend" && e.testW <= 0,
+		GuardNow:     e.recGuard,
 		BoxPhases:    e.phasesLocked(),
 		BoxMaxA:      int(e.maxCurrent),
 		BoxCharging:  boxCharging,
