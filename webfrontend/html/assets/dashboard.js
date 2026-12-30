@@ -1,0 +1,201 @@
+/* Easee-Lox Dashboard: zeigt nur an, setzt nichts.
+ * Bewusst ES5 ohne fetch und Intl: laeuft auch auf alten Wand-Tablets (iOS 9). */
+window.EASEEDASH = (function () {
+  'use strict';
+  var POLL_MS = 5000, STALE_S = 60;
+
+  function num(v, d) {
+    if (v === null || v === undefined || isNaN(v)) return '–';
+    var s = Math.abs(v).toFixed(d).split('.');
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    s = s.join(',');
+    return (v < 0 && /[1-9]/.test(s) ? '−' : '') + s;
+  }
+  function known(v) { return v !== null && v !== undefined; }
+  // Leistung als [Zahl, Einheit], ab 1 kW in kW
+  function power(w) {
+    if (!known(w)) return ['–', ''];
+    return Math.abs(w) >= 1000 ? [num(w / 1000, 2), 'kW'] : [num(w, 0), 'W'];
+  }
+  function amps(a) { return num(a, a === Math.round(a) ? 0 : 1) + ' A'; }
+  function duration(min) {
+    var h = Math.floor(min / 60), m = min % 60;
+    return (h ? h + ' h' : '') + (h && m ? ' ' : '') + (m || !h ? m + ' min' : '');
+  }
+
+  var HTML =
+    '<div class="ed-head"><div class="ed-title">Wallbox<span class="ed-mode" data-id="mode">–</span></div><div class="ed-time" data-id="time"></div></div>' +
+    '<div class="ed-alert" data-id="alert" role="status"></div>' +
+    '<div class="ed-cols"><div class="ed-col">' +
+      '<div class="ed-card"><div class="ed-k"><span class="ed-dot" data-id="dot"></span><span data-id="status">–</span></div>' +
+        '<div class="ed-hero" data-id="power">–</div><div class="ed-s" data-id="power-s"></div></div>' +
+      '<div class="ed-card"><div class="ed-k">Phasen</div>' + phaseRow(1) + phaseRow(2) + phaseRow(3) +
+        '<div class="ed-s" data-id="phases-s" style="margin-top:12px"></div></div>' +
+    '</div><div class="ed-col">' +
+      '<div class="ed-card"><div class="ed-k" data-id="plan-k">Zielladung</div><div class="ed-big" data-id="plan">–</div>' +
+        '<div class="ed-line" data-id="plan-l"></div><div class="ed-s" data-id="plan-s"></div></div>' +
+      '<div class="ed-card"><div class="ed-k" data-id="ctl-k">Regelung</div><div class="ed-big" data-id="ctl">–</div>' +
+        '<div class="ed-line" data-id="ctl-l"></div><div class="ed-s" data-id="ctl-s"></div></div>' +
+    '</div></div><div class="ed-tiles">' +
+      tile('grid', 'Netz') + tile('surplus', 'Überschuss') + tile('bat', 'Hausspeicher') + tile('car', 'Fahrzeug') + tile('session', 'Diese Ladung') +
+    '</div>';
+  function phaseRow(n) {
+    return '<div class="ed-phase"><span class="n">L' + n + '</span><div class="ed-track"><div class="ed-bar" data-id="bar' + n + '"></div><div class="ed-tick" data-id="tick' + n + '"></div></div>' +
+      '<span class="a" data-id="a' + n + '">–</span><span class="u" data-id="u' + n + '"></span></div>';
+  }
+  function tile(id, name) {
+    return '<div class="ed-tile"><div><div class="ed-k"><span class="ed-dot" data-id="' + id + '-d"></span>' + name + '</div><div class="ed-v" data-id="' + id + '">–</div><div class="ed-s" data-id="' + id + '-s"></div></div></div>';
+  }
+
+  function init(opt) {
+    var root = document.createElement('div'), el = {}, i, list, busy = false, lastOk = 0, wasStale = false;
+    root.className = 'ed' + (opt.full ? '' : ' embedded');
+    root.innerHTML = HTML;
+    opt.el.appendChild(root);
+    list = root.querySelectorAll('[data-id]');
+    for (i = 0; i < list.length; i++) el[list[i].getAttribute('data-id')] = list[i];
+
+    function text(id, s) { if (el[id].textContent !== s) el[id].textContent = s; }
+    function value(id, pair) { // Zahl gross, Einheit klein
+      el[id].textContent = pair[0];
+      if (pair[1]) { var u = document.createElement('small'); u.textContent = pair[1]; el[id].appendChild(u); }
+    }
+    function dot(id, cls) { el[id].className = 'ed-dot ' + cls; }
+    function alertText(s) { text('alert', s); el.alert.className = 'ed-alert' + (s ? ' show' : ''); }
+    function stale(on, why) {
+      wasStale = on;
+      root.className = 'ed' + (opt.full ? '' : ' embedded') + (on ? ' stale' : '');
+      if (on) alertText(why);
+    }
+
+    function showPhases(d) {
+      var cur = d.currents || [], lim = d.limits || [], scale = Math.max(16, d.max_a || 0), n, a, l, ticks = [];
+      for (n = 1; n <= 3; n++) {
+        a = cur[n - 1];
+        text('a' + n, known(a) ? num(a, 1) + ' A' : '–');
+        text('u' + n, known(d.voltages[n - 1]) ? num(d.voltages[n - 1], 0) + ' V' : '');
+        el['bar' + n].style.width = (known(a) ? Math.min(100, Math.max(0, a / scale * 100)) : 0) + '%';
+        // Freigabe je Phase: der kleinere Wert aus Box und Stromkreis
+        l = d.connected && known(d.limit_box) && known(lim[n - 1]) ? Math.min(d.limit_box, lim[n - 1]) : 0;
+        el['tick' + n].style.display = l > 0 ? 'block' : 'none';
+        el['tick' + n].style.left = Math.min(100, l / scale * 100) + '%';
+        if (l > 0) ticks.push(l);
+      }
+      text('phases-s', (ticks.length ? 'Strich: freigegebener Strom, ' + amps(Math.max.apply(null, ticks)) + (ticks.length === 1 ? ' auf einer Phase' : '') + '. ' : '') +
+        'Skala bis ' + amps(scale) + (d.currents_time ? '. Letzte Strommessung ' + d.currents_time + ' Uhr' : ''));
+    }
+
+    function showPlan(d) {
+      var p = d.plan, target = d.mode_no === 5, big = '', line = '', small = '', due = known(p.in_min) && p.in_min <= 0;
+      var goal = p.soc ? 'Ziel ' + p.soc + '\u00a0% bis ' + p.at + ' Uhr' : '';
+      if (known(d.car_soc) && goal) goal += ', Fahrzeug jetzt ' + num(d.car_soc, 0) + '\u00a0%';
+      text('plan-k', 'Zielladung: voraussichtlicher Start');
+      if (p.state === 'planned') {
+        big = p.start + ' Uhr';
+        line = goal;
+        if (!due) small = 'in ' + duration(p.in_min) + ', mit voller Leistung. Mit PV-Überschuss lädt es auch vorher.';
+        if (!target) small = 'Gilt nur im Modus Zielladung. Gerade gewählt: ' + (d.mode || '–') + '.';
+        else if (d.connected === false) {
+          if (due) big = 'sofort';
+          small = due ? 'sobald das Fahrzeug angesteckt ist, mit voller Leistung.' : 'mit voller Leistung, wenn das Fahrzeug bis dahin angesteckt ist.';
+        } else if (!d.allowed) small = 'Loxone erlaubt das Laden gerade nicht (Stopp).';
+      } else if (p.state === 'running') {
+        text('plan-k', 'Zielladung');
+        big = !d.allowed ? 'gestoppt' : d.status_code === 2 || d.status_code === 3 ? 'Volle Leistung läuft' : 'Volle Leistung freigegeben';
+        line = goal;
+        small = d.allowed ? '' : 'Loxone erlaubt das Laden gerade nicht (Stopp).';
+      } else if (p.state === 'reached') {
+        text('plan-k', 'Zielladung');
+        big = 'Ziel erreicht';
+        line = goal;
+        small = 'Kein Start aus dem Netz nötig.' + (target ? ' Weiter nur mit PV-Überschuss.' : '');
+      } else if (p.state === 'no_soc') {
+        text('plan-k', 'Zielladung');
+        big = 'Start nicht berechenbar';
+        line = goal;
+        small = 'Der Ladestand des Fahrzeugs fehlt.' + (target ? ' Es lädt mit Mindeststrom plus Überschuss.' : '');
+      } else if (p.state === 'none') {
+        text('plan-k', 'Zielladung');
+        big = 'Kein Ziel aktiv';
+        line = 'Im Loxone-Wecker ist kein Eintrag eingeschaltet.';
+      } else {
+        text('plan-k', 'Zielladung');
+        big = '–';
+        line = p.state === 'off' ? 'Der Regler ist aus.' : 'Noch keine Prognose vom Dienst.';
+      }
+      text('plan', big); text('plan-l', line); text('plan-s', small);
+    }
+
+    function showControl(d) {
+      var big, sent = d.sent, s = [];
+      text('ctl-k', 'Regelung' + (d.control === 'dry' ? ' (Trockenlauf, sendet nichts an die Wallbox)' : ''));
+      if (d.control === 'off') big = 'aus';
+      else if (d.connected === false) big = 'wartet auf Fahrzeug';
+      else if (d.charge) big = 'Laden mit ' + amps(d.target_a) + ', ' + d.target_phases + '\u2011phasig';
+      else big = 'Pause';
+      text('ctl', big);
+      text('ctl-l', d.reason && d.control !== 'off' && d.connected !== false ? d.reason : '');
+      if (sent && sent.time) s.push((d.control === 'dry' ? 'Würde gesendet haben ' : 'Zuletzt gesendet ') + (sent.a === 0 ? '0 A (Pause)' : amps(sent.a)) + ' um ' + sent.time + (sent.failed ? ', mit Fehler' : ''));
+      if (known(d.switches)) s.push('Phasenwechsel heute: ' + d.switches);
+      text('ctl-s', s.join('. '));
+    }
+
+    function render(d) {
+      var w = d.grid_w, b = d.battery_w, charging = d.status_code === 2 || d.status_code === 3;
+      text('mode', d.mode || '–');
+      text('time', 'Stand ' + d.time);
+      text('status', d.status ? d.status.charAt(0).toUpperCase() + d.status.slice(1) : '–');
+      dot('dot', d.status_code === 9 ? 'imp' : charging ? 'wb' : '');
+      value('power', known(d.power_w) ? [num(d.power_w / 1000, 2), 'kW'] : ['–', '']);
+      text('power-s', known(d.power_w) ? (charging && d.phases ? 'Ladeleistung, ' + d.phases + '\u2011phasig' : 'Ladeleistung') : '');
+      showPhases(d); showPlan(d); showControl(d);
+
+      value('grid', power(known(w) ? Math.abs(w) : w));
+      text('grid-s', !known(w) ? 'kein aktueller Wert' : Math.abs(w) < 10 ? 'ausgeglichen' : w > 0 ? 'Bezug' : 'Einspeisung');
+      dot('grid-d', !known(w) || Math.abs(w) < 10 ? '' : w > 0 ? 'imp' : 'exp');
+      value('surplus', power(d.surplus_w));
+      text('surplus-s', !known(d.surplus_w) ? 'kein gültiger Wert' : d.test_surplus ? 'Testüberschuss' : d.surplus_held ? 'letzter Wert' : 'für die Wallbox');
+      dot('surplus-d', d.surplus_w > 0 ? 'pv' : '');
+      value('bat', known(d.battery_soc) ? [num(d.battery_soc, 0), '%'] : ['–', '']);
+      text('bat-s', !known(b) ? '' : Math.abs(b) < 10 ? 'in Ruhe' : (b > 0 ? 'lädt ' : 'entlädt ') + power(Math.abs(b)).join(' '));
+      dot('bat-d', known(b) && Math.abs(b) >= 10 ? 'bat' : '');
+      value('car', known(d.car_soc) ? [num(d.car_soc, 0), '%'] : ['–', '']);
+      text('car-s', d.connected === null ? '' : d.connected ? 'angesteckt' : 'nicht angesteckt');
+      dot('car-d', d.connected ? 'wb' : '');
+      value('session', known(d.session_kwh) ? [num(d.session_kwh, 1), 'kWh'] : ['–', '']);
+      text('session-s', known(d.session_pv) ? 'davon ca. ' + num(d.session_pv, 0) + ' % PV' : '');
+
+      if (d.age > STALE_S) stale(true, 'Seit ' + duration(Math.max(1, Math.round(d.age / 60))) + ' keine neuen Werte vom Dienst Easee-Lox.');
+      else {
+        stale(false);
+        alertText(d.warning ? 'Fahrzeug ' + d.warning : !d.cloud ? 'Keine Verbindung zur Easee-Cloud. Die Werte der Wallbox können veraltet sein.' : '');
+      }
+    }
+
+    function failed(why) { if (!lastOk || new Date().getTime() - lastOk > 20000 || wasStale) stale(true, why); }
+    function poll() {
+      if (busy || document.hidden || (opt.active && !opt.active())) return;
+      busy = true;
+      var x = new XMLHttpRequest();
+      x.open('GET', opt.url + (opt.url.indexOf('?') < 0 ? '?' : '&') + '_=' + new Date().getTime(), true);
+      x.timeout = 10000;
+      x.onreadystatechange = function () {
+        if (x.readyState !== 4) return;
+        busy = false;
+        var d = null;
+        try { d = JSON.parse(x.responseText); } catch (e) { d = null; }
+        if (x.status === 200 && d && d.ok) { lastOk = new Date().getTime(); render(d); }
+        else if (d && d.disabled) stale(true, 'Das Dashboard ohne Anmeldung wurde ausgeschaltet.');
+        else if (x.status === 401) stale(true, 'Die Anmeldung ist abgelaufen. Bitte die Seite neu laden.');
+        else if (x.status === 200 && d) stale(true, 'Der Dienst Easee-Lox liefert noch keine Werte.');
+        else failed('Keine Verbindung zum LoxBerry. Neuer Versuch läuft.');
+      };
+      x.send();
+    }
+    poll();
+    setInterval(poll, POLL_MS);
+    document.addEventListener('visibilitychange', poll);
+    return { poll: poll };
+  }
+  return { init: init };
+})();

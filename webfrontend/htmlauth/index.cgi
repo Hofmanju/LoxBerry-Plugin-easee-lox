@@ -181,6 +181,7 @@ print <<'HTML';
 .el-app .src-val.err { color: var(--danger); }
 .el-app .src-val.old { color: var(--warn); }
 .el-app input[type=range] { width: 100%; accent-color: var(--acc); }
+#page-dashboard a { overflow-wrap: anywhere; }
 .el-app .notice.ok { border-color: var(--acc); }
 .el-app .notice { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--brd); background: var(--surf2); font-size: 13px; margin-bottom: 16px; }
 .el-app .notice.warn { border-color: var(--warn); }
@@ -202,6 +203,7 @@ print <<'HTML';
   <div class="sidebar-logo">Easee-Lox<span>Wallbox-Regelung für Loxone</span></div>
   <nav class="nav">
     <div class="nav-item active" data-page="overview">Übersicht<span class="dirty-dot"></span></div>
+    <div class="nav-item" data-page="dashboard">Dashboard<span class="dirty-dot"></span></div>
     <div class="nav-item" data-page="account">Konto<span class="dirty-dot"></span></div>
     <div class="nav-item" data-page="sources">Quellen<span class="dirty-dot"></span></div>
     <div class="nav-item" data-page="control">Regelung<span class="dirty-dot"></span></div>
@@ -255,6 +257,19 @@ print <<'HTML';
       </div>
     </div>
 
+  </section>
+
+  <!-- ── Dashboard ─────────────────────────────────────────────── -->
+  <section id="page-dashboard" class="page">
+    <h2>Dashboard</h2>
+    <div id="dash-app" style="margin-bottom:16px"></div>
+    <div class="card">
+      <div class="card-title">Als eigene Seite (Handy, Tablet, von außen)</div>
+      <div class="field"><label>Mit LoxBerry-Anmeldung</label><a class="mono" id="dash-link-auth" target="_blank" rel="noopener" data-ajax="false"></a></div>
+      <div class="checkfield" style="margin-top:18px"><div class="toggle" id="dash-public" onclick="toggleDashPublic()"></div><label onclick="toggleDashPublic()">Zusätzlich ohne Anmeldung freigeben</label></div>
+      <div class="field" id="dash-public-field"><label>Ohne Anmeldung</label><a class="mono" id="dash-link-public" target="_blank" rel="noopener" data-ajax="false"></a></div>
+      <div class="hint">Wirkt sofort. Beide Seiten zeigen nur an, bedienen lässt sich dort nichts. Wer die Adresse ohne Anmeldung erreicht, sieht auch, ob das Fahrzeug da ist und bis wann es geladen sein soll. Von außen gilt derselbe Weg wie für den LoxBerry selbst: Adresse von außen, dahinter der gleiche Pfad.</div>
+    </div>
   </section>
 
   <!-- ── Konto ─────────────────────────────────────────────────── -->
@@ -621,6 +636,7 @@ function showPage(name) {
   byId('page-' + item.dataset.page).classList.add('active');
   if (item.dataset.page === 'loxone') renderLoxone();
   if (item.dataset.page === 'log') pollLogs();
+  if (item.dataset.page === 'dashboard') showDashboard();
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
 }
 document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => showPage(item.dataset.page)));
@@ -1001,6 +1017,39 @@ function renderRaw(raw) {
 async function pollLive() {
   const r = await api('live');
   if (!r.error) applyLive(r);
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────────
+// Dieselbe Ansicht wie auf den eigenen Seiten (webfrontend/html/assets).
+let DASH = null;
+const PLUGIN_DIR = location.pathname.split('/').filter(Boolean).slice(-2)[0];
+function showDashboard() {
+  const a = location.origin + location.pathname.replace(/[^\/]*$/, '') + 'dashboard.php';
+  const p = location.origin + '/plugins/' + PLUGIN_DIR + '/';
+  [['dash-link-auth', a], ['dash-link-public', p]].forEach(([id, url]) => { byId(id).href = url; byId(id).textContent = url; });
+  applyDashPublic();
+  if (DASH) { if (DASH.poll) DASH.poll(); return; }
+  DASH = {};
+  const base = '/plugins/' + PLUGIN_DIR + '/assets/dashboard.', v = '?v=' + UI_BUILD;
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = base + 'css' + v; document.head.appendChild(css);
+  const js = document.createElement('script'); js.src = base + 'js' + v;
+  js.onload = () => { DASH = EASEEDASH.init({el: byId('dash-app'), url: 'dashboard.php?data=1', active: () => byId('page-dashboard').classList.contains('active')}); };
+  js.onerror = () => { DASH = null; byId('dash-app').textContent = 'Dashboard konnte nicht geladen werden.'; };
+  document.head.appendChild(js);
+}
+function applyDashPublic() {
+  const on = !!(CONFIG && CONFIG.dashboard && CONFIG.dashboard.public);
+  byId('dash-public').dataset.checked = on ? 'true' : 'false';
+  byId('dash-public-field').style.display = on ? '' : 'none';
+}
+async function toggleDashPublic() {
+  if (!CONFIG) return;
+  const on = !(CONFIG.dashboard && CONFIG.dashboard.public);
+  const r = await api('dashboard_public', {method: 'POST', body: {on: on ? '1' : '0'}});
+  toast(r.ok ? (on ? 'Ohne Anmeldung freigegeben' : 'Freigabe beendet') : (r.error || 'Fehler'), !!r.ok);
+  if (!r.ok) return;
+  CONFIG.dashboard = {public: on};
+  applyDashPublic();
 }
 
 // ── Protokoll ─────────────────────────────────────────────────────────

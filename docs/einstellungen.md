@@ -77,6 +77,12 @@ dort Vorrang; die Werte hier sind dann nur Startwerte.
 | `use_loxberry`, `ms_no` | true, 1 | Adresse und Zugang des Miniservers aus LoxBerry übernehmen |
 | `host`, `port`, `username`, `password` | –, 80 | sonst eigener Zugang (Benutzer braucht nur Sichtrecht auf den Wecker) |
 
+## `dashboard`
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `public` | false | [Dashboard](dashboard.md) auch ohne Anmeldung unter `/plugins/easeelox/` zeigen |
+
 ## Dateien auf dem LoxBerry
 
 | Datei | Zweck |

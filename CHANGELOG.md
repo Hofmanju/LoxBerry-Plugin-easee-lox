@@ -2,6 +2,10 @@
 
 Neueste zuerst.
 
+- **0.3.39** (2026-12-30, Vorabversion): Dashboard mit den wichtigsten Livewerten
+  - Ladeleistung, Strom und Spannung je Phase, Regelung mit Begründung, voraussichtlicher Start der Zielladung, Netz, Überschuss, Hausspeicher, Fahrzeug
+  - In der Oberfläche (Seite „Dashboard“), als eigene Seite mit Anmeldung und auf Wunsch ohne Anmeldung (Standard: aus). Nur Anzeige
+  - Am Regler ändert sich nichts
 - **0.3.38** (2026-12-30, Vorabversion): Ruhigere Regelung mit der Empfehlung des Energiemanagers
   - Ladestrom sinkt erst, wenn die Empfehlung 20 s lang kleiner bleibt; echter Bezug über dem Spielraum senkt weiter sofort ab
   - Nach einer Pause erst wieder Start, wenn die Empfehlung 2 min ohne Einbruch reicht

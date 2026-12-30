@@ -189,6 +189,8 @@ type Engine struct {
 	alarmNextSecs  float64
 	alarmNextText  string // zuletzt protokolliert
 
+	forecast livePlan // Prognose der Zielladung (nur Anzeige)
+
 	client          mqtt.Client
 	mqttState       string
 	published       map[string]string
@@ -1148,6 +1150,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	mode := e.cfg.Control.Mode
 	if mode == "off" {
 		e.target = Target{Reason: "Regler aus"}
+		e.forecast = livePlan{State: planOff}
 		return nil, act
 	}
 	live := mode == "live"
@@ -1204,6 +1207,7 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	if e.alarmPlanOK = len(in.Targets) > 0; e.alarmPlanOK {
 		e.alarmPlan, _ = e.reg.pickTarget(in) // fuer die Anzeige, in jedem Modus
 	}
+	e.forecast = e.reg.forecast(in)
 	e.target = t
 	if e.cfg.Control.PhaseAuto == "dry" {
 		// Was wuerde die Automatik tun? Nur protokollieren.
@@ -1711,6 +1715,7 @@ type Live struct {
 	Settings   Settings              `json:"settings"`
 	Surplus    liveSurplus           `json:"surplus"`
 	Control    liveControl           `json:"control"`
+	Plan       livePlan              `json:"plan"`
 	Box        liveBox               `json:"box"`
 	Sources    map[string]liveSource `json:"sources"`
 	Raw        []liveRaw             `json:"raw"`
@@ -1822,6 +1827,7 @@ func (e *Engine) writeLive(now time.Time) {
 		State:      state,
 		Settings:   e.settings,
 		Control:    liveControl{Mode: e.cfg.Control.Mode, Target: e.target, Sent: e.sent, PhaseAuto: e.cfg.Control.PhaseAuto, Shadow: shadowPtr(e.shadowTarget, e.cfg.Control.PhaseAuto)},
+		Plan:       e.forecast,
 		Box: liveBox{
 			PhaseMode: e.phaseMode, OutputPhase: e.outputPhase, Phases: e.phasesLocked(),
 			Currents: e.phaseCurrent, CircuitDynamic: e.circuitDyn, ChargerDynamic: e.dynCurrent,
