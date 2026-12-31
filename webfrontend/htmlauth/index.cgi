@@ -599,7 +599,9 @@ async function api(action, opts) {
   let url = API + '?action=' + encodeURIComponent(action);
   if (opts.query) url += '&' + opts.query;
   const init = { method: opts.method || 'GET', cache: 'no-store' };
-  if (opts.body) { init.body = JSON.stringify(opts.body); init.headers = {'Content-Type': 'application/json'}; }
+  // X-Easeelox: api.cgi nimmt Aenderungen nur mit dieser Kopfzeile an (CSRF).
+  if (init.method !== 'GET') init.headers = {'X-Easeelox': '1'};
+  if (opts.body) { init.body = JSON.stringify(opts.body); init.headers['Content-Type'] = 'application/json'; }
   const quiet = action === 'live' || action === 'service_status' || action === 'decisions';
   if (!quiet) clientLog('-> ' + init.method + ' ' + action);
   let res, text;
@@ -1070,7 +1072,7 @@ async function pollLogs() {
 }
 async function restartService() {
   const r = await api('service_restart', {method: 'POST'});
-  toast(r.ok ? 'Dienst wird neu gestartet' : 'Fehler beim Neustart', !!r.ok);
+  toast(r.ok ? 'Dienst neu gestartet' : (r.error || 'Fehler beim Neustart'), !!r.ok);
 }
 
 // ── Loxone-Import ─────────────────────────────────────────────────────

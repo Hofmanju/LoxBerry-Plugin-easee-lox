@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -61,7 +62,26 @@ type Auth struct {
 	accessToken  string
 	refreshToken string
 	expiresAt    time.Time
+
+	// Erneuerung: immer nur eine gleichzeitig (renewMu), nach einem Fehler
+	// mit wachsendem Abstand. Easee sperrt den Zugang bei zu vielen Logins.
+	renewMu   sync.Mutex
+	failCount int
+	failUntil time.Time
+	failErr   error
 }
+
+// renewWait: Abstand nach dem n-ten Fehler in Folge. Abgelehnte Zugangsdaten
+// (400/401) und Rate-Limit (429) warten laenger.
+func renewWait(n int, err error) time.Duration {
+	d := 30 * time.Second
+	if errors.Is(err, ErrInvalidCredentials) || errors.Is(err, errTooMany) {
+		d = 5 * time.Minute
+	}
+	return min(d<<min(n-1, 6), 30*time.Minute)
+}
+
+var errTooMany = errors.New("easee auth: zu viele Anfragen (HTTP 429)")
 
 func NewAuth(username, password string) *Auth {
 	return &Auth{
@@ -112,6 +132,10 @@ func (a *Auth) refresh(ctx context.Context) error {
 	if err := a.doTokenRequest(req, false); err != nil {
 		// Refresh fehlgeschlagen (z.B. refreshToken invalidiert) - kompletter
 		// Neu-Login als Fallback, statt dauerhaft haengen zu bleiben.
+		// Bei 429 nicht: ein weiterer Aufruf verlaengert nur die Sperre.
+		if errors.Is(err, errTooMany) {
+			return err
+		}
 		return a.Login(ctx)
 	}
 	return nil
@@ -127,6 +151,9 @@ func (a *Auth) doTokenRequest(req *http.Request, classifyAuthErrors bool) error 
 	if resp.StatusCode >= 300 {
 		if classifyAuthErrors && (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnauthorized) {
 			return fmt.Errorf("%w (HTTP %d: %s)", ErrInvalidCredentials, resp.StatusCode, string(data))
+		}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return fmt.Errorf("%w: %s", errTooMany, string(data))
 		}
 		return fmt.Errorf("easee auth: HTTP %d: %s", resp.StatusCode, string(data))
 	}
@@ -149,27 +176,58 @@ func (a *Auth) doTokenRequest(req *http.Request, classifyAuthErrors bool) error 
 	return nil
 }
 
-// AccessToken liefert einen garantiert (noch mindestens refreshMargin lang)
-// gueltigen Access-Token, refresht bei Bedarf proaktiv/synchron.
+// AccessToken liefert einen gueltigen Access-Token und erneuert ihn
+// refreshMargin vor dem Ablauf. Schlaegt das fehl, gilt der alte Token bis zu
+// seinem Ablauf weiter.
 func (a *Auth) AccessToken(ctx context.Context) (string, error) {
 	a.mu.Lock()
-	needsRefresh := a.accessToken == "" || time.Now().After(a.expiresAt.Add(-refreshMargin))
+	token, expires := a.accessToken, a.expiresAt
 	a.mu.Unlock()
-	if needsRefresh {
-		if err := a.refresh(ctx); err != nil {
-			return "", err
-		}
+	if token != "" && time.Now().Before(expires.Add(-refreshMargin)) {
+		return token, nil
 	}
+	err := a.renew(ctx, token)
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if err != nil && (a.accessToken == "" || !time.Now().Before(a.expiresAt)) {
+		return "", err
+	}
 	return a.accessToken, nil
 }
 
-// ForceRefresh wird von rest.go nach einem 401 aufgerufen (Token evtl. vom
-// Server vorzeitig invalidiert, obwohl unsere lokale Ablaufzeit noch gueltig
-// aussah) - einmaliger Retry-Pfad, keine Endlosschleife.
-func (a *Auth) ForceRefresh(ctx context.Context) error {
-	return a.refresh(ctx)
+// renew erneuert den Token, wenn er noch old ist. Wer waehrenddessen wartet,
+// bekommt das Ergebnis des laufenden Abrufs; nach einem Fehler gilt dessen
+// Meldung bis zum naechsten erlaubten Versuch.
+func (a *Auth) renew(ctx context.Context, old string) error {
+	a.renewMu.Lock()
+	defer a.renewMu.Unlock()
+	a.mu.Lock()
+	current := a.accessToken
+	a.mu.Unlock()
+	if current != old {
+		return nil
+	}
+	if time.Now().Before(a.failUntil) {
+		return a.failErr
+	}
+	err := a.refresh(ctx)
+	if err == nil {
+		a.failCount, a.failUntil, a.failErr = 0, time.Time{}, nil
+		return nil
+	}
+	if ctx.Err() == nil {
+		a.failCount++
+		wait := renewWait(a.failCount, err)
+		a.failUntil, a.failErr = time.Now().Add(wait), err
+		log.Printf("Easee-Anmeldung nicht erneuert: %v - naechster Versuch in %s", err, wait)
+	}
+	return err
+}
+
+// ForceRefresh wird von rest.go nach einem 401 aufgerufen (Token vom Server
+// vorzeitig invalidiert). used ist der abgelehnte Token.
+func (a *Auth) ForceRefresh(ctx context.Context, used string) error {
+	return a.renew(ctx, used)
 }
 
 // RunBackgroundRefresh haelt den Token dauerhaft frisch, auch waehrend eine

@@ -90,7 +90,6 @@
     "to_1phase_delay_s": 300,
     "phase_switch_lock_s": 900,
     "phase_switch_max_day": 6,
-    "phase_switch_pause_s": 60,
     "phase_switch_method": "circuit",
     "phase_auto": "dry",
     "start_boost_s": 180

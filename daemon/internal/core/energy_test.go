@@ -98,7 +98,12 @@ func TestEnergySurvivesRestart(t *testing.T) {
 	near(t, "nach Neustart", e2.energyLiveLocked(now).Day, 4)
 	later := time.Now().Add(time.Second)
 	e2.energyMeterLocked(later, now.Add(-time.Hour), 507) // Messung aus der Pause
-	near(t, "nachgetragen", e2.energyLiveLocked(now).Day, 7)
+	// Kurz nach Mitternacht liegt die Messung am Vortag: alle Tage zaehlen.
+	sum := 0.0
+	for _, v := range e2.energy.Days {
+		sum += v
+	}
+	near(t, "nachgetragen", sum, 7)
 }
 
 // Erster Start mitten in der Ladung uebernimmt den Stand der Sitzung einmal.

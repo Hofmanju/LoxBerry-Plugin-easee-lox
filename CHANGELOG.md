@@ -2,6 +2,18 @@
 
 Neueste zuerst.
 
+- **0.3.43** (2026-12-31, Vorabversion): Korrekturen nach einer externen Prüfung (Dieter Schmidberger)
+  - **Stopp aus Loxone** bleibt bestehen, wenn die Wallbox kurz offline ist oder einen Fehler meldet. Nur echtes Ab- und Anstecken hebt ihn auf. `state/car_connected` behält in dieser Zeit den letzten Stand
+  - **Verbindung zu Easee getrennt:** Der Regler rechnet nicht mehr mit einer veralteten Ladeleistung und lädt deshalb nicht mehr aus dem Netz weiter
+  - **Stromkreis-Grenzen** eines Betreibers oder Lastmanagements bleiben unberührt. Zurückgenommen wird nur die eigene 1-phasige Umschaltung, nur nach bestätigtem Abstecken und mit den ursprünglichen Werten, auch nach einem Neustart (`circuit.json`)
+  - **Schutz vor fremden Webseiten (CSRF):** Änderungen nimmt die Oberfläche nur noch von ihren eigenen Seiten an. Für eine neue Broker- oder Miniserver-Adresse muss das Passwort neu eingegeben werden
+  - Zwei Quellen dürfen dasselbe MQTT-Topic nutzen; `in/grid_w` funktioniert auch ohne eingetragenes Topic
+  - Passwörter mit Umlauten, ß und § werden richtig gespeichert. Wer so ein Passwort hat, gibt es einmal neu ein
+  - Scheitert die Easee-Anmeldung, wartet der Dienst mit wachsendem Abstand (30 s bis 30 min) statt es jede Minute zu versuchen
+  - Update: Die Sicherung der Einstellungen wird geprüft und erst gelöscht, wenn alles zurückgeholt ist. Sie liegt nicht mehr in `/tmp`
+  - Zugangsdaten stehen nicht mehr in temporären Dateien mit offenen Rechten und nicht mehr in der Prozessliste
+  - Die Oberfläche meldet fehlgeschlagene Neustarts und ungültige Werte. Eine beschädigte `config.json` wird nicht überschrieben, ein beschädigter Schlüssel nicht stillschweigend ersetzt
+  - Der Phasentest hält sich an den eingestellten Höchststrom; `phase_switch_pause_s` entfällt, der Wert hatte keine Wirkung
 - **0.3.42** (2026-12-30, Vorabversion): Hinweis auf der Seite „Loxone-Import“ korrigiert
   - Die Seite empfahl ein Abo auf `easeelox/state/#`. Das kann ab Miniserver 17.3.11 die Firewall auslösen. Jetzt: erst Eingänge anlegen, dann genau diese Topics einzeln abonnieren
   - Hinweise zu Texteingängen und zu `<v.2>` ergänzt

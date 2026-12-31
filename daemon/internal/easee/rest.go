@@ -30,8 +30,10 @@ func NewClient(auth *Auth) *Client {
 // vor der von uns lokal berechneten Ablaufzeit invalidieren) - keine
 // Endlosschleife, maximal ein Retry pro Aufruf.
 func (c *Client) doJSON(ctx context.Context, method, path string, body any, out any) error {
+	var used string
 	doOnce := func() (*http.Response, []byte, error) {
 		token, err := c.auth.AccessToken(ctx)
+		used = token
 		if err != nil {
 			return nil, nil, fmt.Errorf("easee rest: kein gueltiger Token: %w", err)
 		}
@@ -65,7 +67,7 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body any, out 
 		return err
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
-		if rerr := c.auth.ForceRefresh(ctx); rerr == nil {
+		if rerr := c.auth.ForceRefresh(ctx, used); rerr == nil {
 			resp, data, err = doOnce()
 			if err != nil {
 				return err

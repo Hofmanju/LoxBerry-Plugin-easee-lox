@@ -42,6 +42,10 @@ Ohne Sonne lässt sich der Start mit dem Testüberschuss prüfen (Seite Regelung
 - Die SignalR-Verbindung trennt gelegentlich für einige Minuten und verbindet
   sich selbst neu (`bridge/signalr`).
 
+- Beenden oder Deinstallieren während einer Pause lässt die Box auf 0 A.
+  Vorher den Modus „Max. Ladeleistung“ wählen, oder danach in der Easee-App
+  den Ladestrom wieder hochstellen.
+
 ## Hausspeicher
 
 - Viele Wechselrichter melden Entladen positiv. Lädt die Wallbox trotz
@@ -52,6 +56,15 @@ Ohne Sonne lässt sich der Start mit dem Testüberschuss prüfen (Seite Regelung
 
 - Logs im Log-Ordner liegen im RAM und sind nach einem Neustart weg; das
   Entscheidungsprotokoll liegt deshalb im Datenordner.
+- „Anfrage abgelehnt“ in der Oberfläche: Die Seite war noch von vor einem
+  Update geöffnet. Im Browser neu laden.
+- „config.json ist beschädigt“: Datei aus einer LoxBerry-Sicherung
+  zurückholen, oder löschen und neu einrichten.
+- Bricht ein Update beim Zurückholen der Einstellungen ab, liegt die Sicherung
+  in `data/plugins/.easeelox-update-backup`; das nächste Update holt sie.
+- MQTT läuft unverschlüsselt. Einen Broker außerhalb des eigenen Netzes nur
+  über VPN nutzen. Wer auf `easeelox/set/#` und `easeelox/cmd/#` schreiben
+  darf, steuert die Wallbox.
 - Updates: Plugin-Verwaltung → automatische Updates. Die Adresse steht in
   `plugin.cfg` (`RELEASECFG`) und zeigt auf das neueste normale
   GitHub-Release. Vorabversionen werden nicht automatisch geholt, sie lassen

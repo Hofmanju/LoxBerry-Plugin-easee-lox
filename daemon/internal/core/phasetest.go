@@ -45,6 +45,16 @@ func (e *Engine) runPhaseTest(cmd string) {
 	var text string
 	switch {
 	case name == "current" && n >= 0 && n <= 32:
+		e.mu.Lock()
+		limit := e.cfg.Charging.MaxCurrent3P
+		if m := int(e.maxCurrent); m >= e.cfg.Charging.MinCurrent && m < limit {
+			limit = m
+		}
+		e.mu.Unlock()
+		if n > limit {
+			e.decision(fmt.Sprintf("Phasentest: %d A nicht erlaubt, eingestellt sind höchstens %d A", n, limit))
+			return
+		}
 		text = fmt.Sprintf("Ladestrom %d A", n)
 		if n == 0 {
 			text = "Ladestrom 0 A (Pause)"
@@ -52,12 +62,7 @@ func (e *Engine) runPhaseTest(cmd string) {
 		err = ctl.SetChargerCurrent(ctx, float64(n))
 	case name == "phases" && (n == 1 || n == 3):
 		e.mu.Lock()
-		if e.circuitBefore == nil {
-			before := [3]int{int(e.circuitDyn[0]), int(e.circuitDyn[1]), int(e.circuitDyn[2])}
-			e.circuitBefore = &before
-		}
-		c := e.circuitValuesLocked(n)
-		e.circuitPhases, e.circuitAt = n, time.Now()
+		c := e.circuitSwitchLocked(time.Now(), n, true)
 		e.mu.Unlock()
 		if n == 1 {
 			text = fmt.Sprintf("Stromkreis %d/0/0 A (1-phasig)", c[0])

@@ -28,7 +28,8 @@ Unabhängig vom Modus gilt:
 
 - **Laden erlaubt** (`set/allow` = 0) pausiert in jedem Modus. Ohne angestecktes
   Fahrzeug wird 0 ignoriert (der Loxone-Baustein nimmt die Freigabe dann
-  selbst zurück), beim Anstecken wird ein Stopp aufgehoben.
+  selbst zurück), beim Anstecken wird ein Stopp aufgehoben. Meldet die Box nur
+  „offline“ oder einen Fehler, gilt das nicht als Abstecken.
 - Die Box kennt nur ganze Ampere; Vorgaben unter 6 A (außer 0) sendet das
   Plugin nie. Der Maximalstrom der Box (z. B. vom Betreiber festgelegt) wird
   gelesen und nie überschritten.
@@ -43,6 +44,9 @@ Unabhängig vom Modus gilt:
   (Befehl verloren, Box neu gestartet), sendet das Plugin ihn erneut, auch die
   0 A einer Pause. Beim Stromkreis vergleicht es nach 90 s, welche Phasen frei
   sind. 5 Wiederholungen im Abstand von 2 min, danach alle 15 min.
+- **Verbindung zu Easee getrennt:** Die letzte gemeldete Ladeleistung ist dann
+  veraltet. Bis ein neuer Wert kommt, rechnet der Regler höchstens mit der
+  Leistung, die er zuletzt freigegeben hat.
 - **Sendefehler:** Der Abstand bis zum nächsten Versuch wächst von 10 s auf
   5 min, damit Easee den Zugang nicht sperrt.
 - **Startwartezeit** (`start_delay_s`): Sie zählt bei genug Überschuss hoch und
@@ -134,8 +138,12 @@ Ein Neustart des Dienstes beendet den Test.
   nicht für 3 Phasen, pausiert der Regler und startet danach 1-phasig.
 - Manuell lädt mit Live-Phasenautomatik 3-phasig, mit `set/phases` = 1
   1-phasig (wie bei der Umrechnung von `set/manual_kw`).
-- Vor dem ersten Wechsel merkt sich das Plugin die Stromkreis-Grenzen und
-  stellt sie für 3 Phasen wieder her.
+- Vor dem Wechsel auf 1 Phase merkt sich das Plugin die Stromkreis-Grenzen
+  (`circuit.json`, übersteht Neustart und Update) und stellt sie für 3 Phasen
+  und nach dem Abstecken wieder her. Sind sie unbekannt, gilt
+  `max_current_1p` auf allen Phasen.
+- Grenzen, die ein Betreiber oder Lastmanagement gesetzt hat, bleiben
+  unberührt. Sperrt es Phasen, schaltet das Plugin die Phasen nicht um.
 
 ## Zielladung (Modus 5)
 

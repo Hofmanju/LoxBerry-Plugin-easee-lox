@@ -192,6 +192,7 @@ var sensitiveObservations = map[int]bool{20: true, 36: true, 69: true, 81: true,
 
 // Observation-IDs, die der Dienst selbst auswertet.
 const (
+	obsCircuitMaxP1    = 22
 	obsPhaseMode       = 38
 	obsMaxCurrent      = 47
 	obsDynamicCurrent  = 48

@@ -65,8 +65,8 @@ dort Vorrang; die Werte hier sind dann nur Startwerte.
 | `phase_auto` | `dry` | Phasenautomatik `off`, `dry`, `live` |
 | `to_1phase_w`, `to_1phase_delay_s` | 4000, 300 | Schwelle/Zeit für 3 → 1 |
 | `to_3phase_w`, `to_3phase_delay_s` | 4400, 600 | Schwelle/Zeit für 1 → 3 |
-| `phase_switch_lock_s`, `phase_switch_max_day`, `phase_switch_pause_s` | 900, 6, 60 | Sperre, Wechsel pro Tag, Pause beim Wechsel |
-| `phase_switch_method` | `circuit` | `circuit` (Stromkreis-Grenzen) oder `phase_mode` |
+| `phase_switch_lock_s`, `phase_switch_max_day` | 900, 6 | Sperre, Wechsel pro Tag |
+| `phase_switch_method` | `circuit` | `circuit` (Stromkreis-Grenzen). Mit `phase_mode` schaltet das Plugin die Phasen im Live-Betrieb nicht um |
 
 ## `loxone` (Wecker für die Zielladung)
 
@@ -91,6 +91,7 @@ dort Vorrang; die Werte hier sind dann nur Startwerte.
 | `config/plugins/easeelox/secret.key` | Schlüssel für die Passwörter |
 | `config/plugins/easeelox/state.json` | zuletzt gesetzter Modus und Vorgaben |
 | `config/plugins/easeelox/alarm.json` | zuletzt gelesene Weckereinträge |
+| `config/plugins/easeelox/circuit.json` | eigene 1-phasige Umschaltung und die Stromkreis-Grenzen davor |
 | `config/plugins/easeelox/session.json` | Zähler der laufenden Ladung („Diese Ladung“, PV-Anteil), übersteht Neustart und Update |
 | `config/plugins/easeelox/energy.json` | Geladene Energie je Tag für das Dashboard, übersteht Neustart und Update |
 | `config/plugins/easeelox/loxone_token.json` | Token für den Miniserver |
