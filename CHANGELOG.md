@@ -2,6 +2,10 @@
 
 Neueste zuerst.
 
+- **0.3.44** (2027-01-01, Vorabversion): Ladeverlauf im Dashboard
+  - Diagramm der Ladeleistung über 1, 6, 12 oder 24 Stunden, 1- und 3-phasiges Laden in verschiedenen Farben, mit geladener Energie je Phasenzahl. Antippen zeigt Uhrzeit, Leistung und Phasen
+  - Aufgezeichnet wird ab der Installation dieser Version. Der Verlauf übersteht Neustart und Update
+  - Am Regler ändert sich nichts
 - **0.3.43** (2026-12-31, Vorabversion): Korrekturen nach einer externen Prüfung (Dieter Schmidberger)
   - **Stopp aus Loxone** bleibt bestehen, wenn die Wallbox kurz offline ist oder einen Fehler meldet. Nur echtes Ab- und Anstecken hebt ihn auf. `state/car_connected` behält in dieser Zeit den letzten Stand
   - **Verbindung zu Easee getrennt:** Der Regler rechnet nicht mehr mit einer veralteten Ladeleistung und lädt deshalb nicht mehr aus dem Netz weiter

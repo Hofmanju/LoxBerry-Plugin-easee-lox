@@ -11,7 +11,8 @@ if (stream_resolve_include_path("loxberry_system.php")) {
 if (!is_file("$dir/dashboard_common.php")) $dir = __DIR__ . "/../../../html/plugins/" . basename(__DIR__);
 require_once "$dir/dashboard_common.php";
 if (isset($_GET["data"])) {
-    ed_send_data();
+    if (isset($_GET["history"])) ed_send_history($_GET["history"]);
+    else ed_send_data();
     exit;
 }
 $plugin = basename(__DIR__);

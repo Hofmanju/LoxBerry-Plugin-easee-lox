@@ -31,7 +31,11 @@ for f in $FILES; do
   [ -f "$CFGDIR/$f" ] || continue
   cp -p "$CFGDIR/$f" "$NEW/$f" && cmp -s "$CFGDIR/$f" "$NEW/$f" || fail "$f"
 done
-# Das Protokoll ist entbehrlich, daran scheitert kein Update.
+# Protokoll und Ladeverlauf sind entbehrlich, daran scheitert kein Update. Der
+# aktuelle Verlauf liegt im Log-Ordner, die Kopie daneben ist bis 1 h alt.
+for f in "$CFGDIR/history.json" "$LBHOMEDIR/log/plugins/$PFOLDER/history.json"; do
+  [ -f "$f" ] && cp -p "$f" "$NEW/history.json"
+done
 DATAFILE="$LBHOMEDIR/data/plugins/$PFOLDER/decisions.log"
 [ -f "$DATAFILE" ] && cp -p "$DATAFILE" "$NEW/decisions.log"
 rm -rf "${BACKUP_DIR:?}" && mv "$NEW" "$BACKUP_DIR" || fail "Umbenennen"

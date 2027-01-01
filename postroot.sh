@@ -72,6 +72,9 @@ if [ -d "$BACKUP_DIR" ] && [ ! -L "$BACKUP_DIR" ]; then
     fi
   done
 fi
+if [ -f "$BACKUP_DIR/history.json" ] && [ ! -L "$BACKUP_DIR/history.json" ]; then
+  cp -p "$BACKUP_DIR/history.json" "$CFGDIR/history.json"
+fi
 # Entscheidungsprotokoll liegt dauerhaft im Datenordner (14 Tage). Gesichertes
 # zurueckholen, beim ersten Mal das bisherige aus dem Log-Ordner uebernehmen.
 if [ -f "$BACKUP_DIR/decisions.log" ] && [ ! -L "$BACKUP_DIR/decisions.log" ] && [ ! -s "$DATADIR/decisions.log" ]; then

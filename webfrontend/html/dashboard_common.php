@@ -111,6 +111,59 @@ function ed_data() {
     ];
 }
 
+// Ladeverlauf: Abschnitte [Beginn, Watt, Phasen] fuer das Diagramm. Erlaubt
+// sind nur die vier Zeitraeume; laengere fassen die 30-s-Werte zusammen.
+function ed_history($hours) {
+    $steps = ["1" => 30, "6" => 60, "12" => 120, "24" => 240];
+    if (!is_string($hours) || !isset($steps[$hours])) $hours = "6";
+    $f = ed_json(ed_dir("ED_LOGDIR", "REPLACELBPLOGDIR", "log") . "/history.json");
+    $step = $steps[$hours];
+    $raw = (int)($f["step"] ?? 30);
+    $now = time();
+    // Ganze Abschnitte, damit sich die Balken beim Nachladen nicht verschieben.
+    $to = $now - $now % $step + $step;
+    $from = $to - (int)$hours * 3600;
+    $sum = [];
+    $kwh = [1 => 0.0, 3 => 0.0];
+    foreach ($f["points"] ?? [] as $p) {
+        if (!is_array($p) || count($p) < 3 || $p[0] < $from || $p[0] >= $to) continue;
+        $k = (int)$p[0] - (int)$p[0] % $step;
+        $w = (int)$p[1];
+        $ph = (int)$p[2];
+        if (!isset($sum[$k])) $sum[$k] = [0, 0, []];
+        $sum[$k][0] += $w;
+        $sum[$k][1]++;
+        if ($ph > 0) {
+            $sum[$k][2][$ph] = ($sum[$k][2][$ph] ?? 0) + $w;
+            $kwh[$ph === 1 ? 1 : 3] += $w * $raw / 3600000;
+        }
+    }
+    ksort($sum);
+    $points = [];
+    foreach ($sum as $k => $s) {
+        arsort($s[2]);
+        $points[] = [$k, (int)round($s[0] / $s[1]), $s[2] ? (int)key($s[2]) : 0];
+    }
+    return [
+        "ok" => true,
+        "hours" => (int)$hours,
+        "from" => $from,
+        "to" => $to,
+        "step" => $step,
+        "tz" => (int)date("Z", $now),
+        "kwh1" => round($kwh[1], 2),
+        "kwh3" => round($kwh[3], 2),
+        "points" => $points,
+    ];
+}
+
+function ed_send_history($hours) {
+    header("Content-Type: application/json; charset=utf-8");
+    header("Cache-Control: no-store");
+    header("X-Robots-Tag: noindex, nofollow");
+    echo json_encode(ed_history($hours));
+}
+
 function ed_send_data() {
     header("Content-Type: application/json; charset=utf-8");
     header("Cache-Control: no-store");

@@ -94,6 +94,7 @@ dort Vorrang; die Werte hier sind dann nur Startwerte.
 | `config/plugins/easeelox/circuit.json` | eigene 1-phasige Umschaltung und die Stromkreis-Grenzen davor |
 | `config/plugins/easeelox/session.json` | Zähler der laufenden Ladung („Diese Ladung“, PV-Anteil), übersteht Neustart und Update |
 | `config/plugins/easeelox/energy.json` | Geladene Energie je Tag für das Dashboard, übersteht Neustart und Update |
+| `config/plugins/easeelox/history.json` | Kopie des Ladeverlaufs (24 h) für das Dashboard, aktuell in `log/plugins/easeelox/` |
 | `config/plugins/easeelox/loxone_token.json` | Token für den Miniserver |
 | `data/plugins/easeelox/decisions.log` | Entscheidungsprotokoll, 14 Tage |
 | `log/plugins/easeelox/easeelox.log` | Dienst-Log |

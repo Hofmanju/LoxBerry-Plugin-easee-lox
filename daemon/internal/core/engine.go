@@ -141,6 +141,11 @@ type Engine struct {
 	energySavedAt time.Time
 	energyStart   time.Time // ab hier ist die eigene Zaehlung lueckenlos bekannt
 	energyHist    []energyStep
+	// Ladeverlauf 24 h (history.go)
+	history     []historyPoint
+	histSlot    historySlot
+	histChanged bool
+	histSavedAt time.Time
 	// recGuard: Ueberschuss aus der Empfehlung ist gerade durch Netzbezug
 	// oder Akku-Entladung begrenzt (regInput.GuardNow)
 	recGuard bool
@@ -231,6 +236,8 @@ func New(cfg *config.Config, paths Paths) *Engine {
 	e.restoreSessionLocked(time.Now())
 	e.energy = loadEnergy(paths.State, cfg.Easee.ChargerID, time.Now())
 	e.energyStart = time.Now()
+	e.history, e.histSavedAt = loadHistory(paths, time.Now()), time.Now()
+	e.histChanged = len(e.history) > 0
 	if e.sessRestored {
 		log.Printf("Diese Ladung nach Neustart uebernommen: %.2f kWh (eigene Rechnung %.2f kWh, PV %.0f von %.0f Wh)",
 			e.sessionKWh, e.sessOwnWh/1000, e.sessPVWh, e.sessTotalWh)
@@ -1119,6 +1126,7 @@ func (e *Engine) tick(now time.Time) {
 	if dtH := now.Sub(e.lastTick).Hours(); !e.lastTick.IsZero() && e.signalr == "connected" && dtH > 0 && dtH < 0.1 {
 		e.sessOwnWh += boxW * dtH
 		e.energyTickLocked(now, boxW*dtH/1000)
+		e.historyTickLocked(now, boxW, dtH*3600, e.phasesLocked())
 	}
 	// PV-Anteil: was die Wallbox zieht, minus Netzbezug und Batterie-
 	// Entladung, ist PV. Naeherung, solange keine eigenen Messwerte vorliegen.
@@ -1166,6 +1174,7 @@ func (e *Engine) tick(now time.Time) {
 	e.execute(now, act)
 	e.publishAll()
 	e.writeLive(now)
+	e.writeHistory(now, false)
 }
 
 // SetControl setzt die Verbindung, ueber die Befehle an die Wallbox gehen
@@ -1905,6 +1914,7 @@ func (e *Engine) Close() {
 		e.saveSessionLocked(time.Now(), true)
 		e.saveEnergyLocked(time.Now(), true)
 		e.mu.Unlock()
+		e.writeHistory(time.Now(), true)
 		if e.client != nil && e.client.IsConnected() {
 			e.client.Publish(e.topic("bridge/signalr"), 1, true, "disconnected").WaitTimeout(time.Second)
 			e.client.Publish(e.topic("bridge/status"), 1, true, "0").WaitTimeout(time.Second)

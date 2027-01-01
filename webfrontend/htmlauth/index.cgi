@@ -268,7 +268,7 @@ print <<'HTML';
       <div class="field"><label>Mit LoxBerry-Anmeldung</label><a class="mono" id="dash-link-auth" target="_blank" rel="noopener" data-ajax="false"></a></div>
       <div class="checkfield" style="margin-top:18px"><div class="toggle" id="dash-public" onclick="toggleDashPublic()"></div><label onclick="toggleDashPublic()">Zusätzlich ohne Anmeldung freigeben</label></div>
       <div class="field" id="dash-public-field"><label>Ohne Anmeldung</label><a class="mono" id="dash-link-public" target="_blank" rel="noopener" data-ajax="false"></a></div>
-      <div class="hint">Wirkt sofort. Beide Seiten zeigen nur an, bedienen lässt sich dort nichts. Ohne Anmeldung sieht jeder im Heimnetz auch, ob das Fahrzeug da ist und bis wann es geladen sein soll.</div>
+      <div class="hint">Wirkt sofort. Beide Seiten zeigen nur an, bedienen lässt sich dort nichts. Ohne Anmeldung sieht jeder im Heimnetz auch, ob das Fahrzeug da ist, wann es geladen hat und bis wann es geladen sein soll.</div>
       <div class="hint"><b>Home-Bildschirm am iPhone oder iPad:</b> Am einfachsten die Adresse ohne Anmeldung ablegen. Bei der Adresse mit Anmeldung beim Hinzufügen „Als Web-App öffnen“ ausschalten, denn iOS fragt das LoxBerry-Passwort nur in Safari ab.</div>
       <div class="hint"><b>Unterwegs:</b> nur über VPN ins Heimnetz, dann gelten dieselben Adressen. Den LoxBerry nicht per Portfreigabe ins Internet stellen.</div>
     </div>
