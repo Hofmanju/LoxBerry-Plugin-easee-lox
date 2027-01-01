@@ -7,6 +7,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 )
@@ -116,9 +117,8 @@ type ControlConfig struct {
 	To1PhaseDelayS    int    `json:"to_1phase_delay_s"`
 	PhaseSwitchLockS  int    `json:"phase_switch_lock_s"`
 	PhaseSwitchMaxDay int    `json:"phase_switch_max_day"`
-	PhaseSwitchPauseS int    `json:"phase_switch_pause_s"`
-	// PhaseSwitchMethod: "circuit" (dynamische Stromkreis-Grenzen) oder
-	// "phase_mode" (Rueckfallweg). Wird in Schritt 3 festgelegt.
+	// PhaseSwitchMethod: "circuit" (dynamische Stromkreis-Grenzen).
+	// "phase_mode" schaltet im Live-Betrieb gar nicht um.
 	PhaseSwitchMethod string `json:"phase_switch_method"`
 	// PhaseAuto: Phasenautomatik im Modus PV. "off" = nur die Vorgabe
 	// set/phases, "dry" = Trockenlauf (protokolliert, was die Automatik
@@ -184,7 +184,7 @@ func Defaults() Config {
 			Mode: "dry", LoopS: 10, AverageS: 60, SendIntervalS: 30,
 			StartDelayS: 180, StopDelayS: 300, RestartLockS: 300,
 			To3PhaseW: 4400, To3PhaseDelayS: 600, To1PhaseW: 4000, To1PhaseDelayS: 300,
-			PhaseSwitchLockS: 900, PhaseSwitchMaxDay: 6, PhaseSwitchPauseS: 60,
+			PhaseSwitchLockS: 900, PhaseSwitchMaxDay: 6,
 			PhaseSwitchMethod: "circuit", StartBoostS: 180, PhaseAuto: "dry",
 		},
 	}
@@ -221,15 +221,17 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("config.json ist kein gueltiges JSON (%s): %w", path, err)
 	}
 	// Passwoerter liegen verschluesselt vor (crypto.go). Ein Wert, der kein
-	// gueltiges Chiffrat ist, wird als Klartext behandelt.
-	if plain, ok := Decrypt(path, c.Easee.Password); ok {
-		c.Easee.Password = plain
-	}
-	if plain, ok := Decrypt(path, c.MQTT.Password); ok {
-		c.MQTT.Password = plain
-	}
-	if plain, ok := Decrypt(path, c.Loxone.Password); ok {
-		c.Loxone.Password = plain
+	// Chiffrat sein kann, gilt als Klartext. Fehlt der Schluessel oder ist er
+	// defekt, bleibt das Passwort leer: das Chiffrat selbst darf nie als
+	// Passwort an Easee oder den Broker gehen.
+	_, keyErr := loadKey(path)
+	for name, p := range map[string]*string{"Easee": &c.Easee.Password, "MQTT": &c.MQTT.Password, "Miniserver": &c.Loxone.Password} {
+		if plain, ok := Decrypt(path, *p); ok {
+			*p = plain
+		} else if keyErr != nil && looksEncrypted(*p) {
+			log.Printf("Passwort fuer %s nicht lesbar (%v) - bitte in der Weboberflaeche neu eingeben", name, keyErr)
+			*p = ""
+		}
 	}
 	c.normalize()
 	return &c, nil

@@ -18,7 +18,7 @@ Präfix Standard `easeelox/` (einstellbar). Alle Werte als Klartext, Zahlen mit 
 | `state/session_kwh` | Energie dieser Ladung kWh, seit dem Anstecken. Bleibt nach dem Abstecken stehen, bis wieder ein Fahrzeug angesteckt wird |
 | `state/session_pv_share` | PV-Anteil dieser Ladung % |
 | `state/total_kwh` | Zählerstand Box |
-| `state/car_connected` | Fahrzeug angesteckt 0/1 |
+| `state/car_connected` | Fahrzeug angesteckt 0/1 (ist die Box offline: letzter Stand) |
 | `state/car_soc` | Fahrzeug-SoC % |
 | `state/grid_w` | Netzleistung W |
 | `state/battery_soc` | Hausspeicher-SoC % |

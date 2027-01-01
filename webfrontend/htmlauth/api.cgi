@@ -7,7 +7,9 @@
 use LoxBerry::System;
 use LoxBerry::Web;
 use CGI;
+use File::Temp;
 use JSON::PP;
+use POSIX ();
 use strict;
 use warnings;
 
@@ -25,50 +27,44 @@ print $cgi->header(-type => 'application/json', -charset => 'utf-8', 'Cache-Cont
 
 # -- Hilfen ------------------------------------------------------------------
 
-sub run_capture {
-    my (@cmd) = @_;
-    my $capfile = "/tmp/easeelox_run_$$.out";
-    open(my $oldout, '>&', \*STDOUT) or return (system(@cmd), '');
-    open(my $olderr, '>&', \*STDERR) or return (system(@cmd), '');
-    open(STDOUT, '>', $capfile) or return (system(@cmd), '');
-    open(STDERR, '>&', \*STDOUT);
-    my $rc = system(@cmd);
-    open(STDOUT, '>&', $oldout);
-    open(STDERR, '>&', $olderr);
-    close $oldout; close $olderr;
-    my $output = '';
-    if (open(my $cf, '<', $capfile)) { local $/; $output = <$cf>; close $cf; }
-    unlink $capfile;
-    return ($rc, $output);
+# Kindprozess ohne Shell starten: $in geht auf STDIN, zurueck kommen Exit-Status
+# (wie $?) und Ausgabe samt STDERR. Alles laeuft ueber Pipes, Passwoerter
+# landen so weder in einer Datei noch in der Prozessliste. Exit-Code 127:
+# Programm nicht gefunden.
+sub run_input {
+    my ($in, @cmd) = @_;
+    pipe(my $inr, my $inw) or return (1 << 8, '');
+    pipe(my $outr, my $outw) or return (1 << 8, '');
+    my $pid = fork();
+    return (1 << 8, '') unless defined $pid;
+    if (!$pid) {
+        close $inw; close $outr;
+        POSIX::dup2(fileno($inr), 0);
+        POSIX::dup2(fileno($outw), 1);
+        POSIX::dup2(fileno($outw), 2);
+        { no warnings 'exec'; exec { $cmd[0] } @cmd; }
+        POSIX::_exit(127);
+    }
+    close $inr; close $outw;
+    local $SIG{PIPE} = 'IGNORE';
+    binmode $inw; binmode $outr;
+    print $inw to_bytes($in);
+    close $inw;
+    my $output = do { local $/; <$outr> } // '';
+    close $outr;
+    waitpid($pid, 0);
+    return ($?, $output);
 }
 
-# Wie run_capture(), schickt aber $stdin_text auf STDIN - damit Passwoerter
-# nie als Kommandozeilenargument in der Prozessliste stehen.
-sub run_capture_stdin {
-    my ($cmd_ref, $stdin_text) = @_;
-    my @cmd = @$cmd_ref;
-    my $infile = "/tmp/easeelox_stdin_$$.tmp";
-    open(my $ifh, '>', $infile) or return (1, '');
-    chmod 0600, $infile;
-    print $ifh $stdin_text;
-    close $ifh;
-    my $capfile = "/tmp/easeelox_run_$$.out";
-    open(my $oldin, '<&', \*STDIN) or do { unlink $infile; return (1, ''); };
-    open(my $oldout, '>&', \*STDOUT) or do { unlink $infile; return (1, ''); };
-    open(my $olderr, '>&', \*STDERR) or do { unlink $infile; return (1, ''); };
-    open(STDIN, '<', $infile) or do { unlink $infile; return (1, ''); };
-    open(STDOUT, '>', $capfile) or do { unlink $infile; return (1, ''); };
-    open(STDERR, '>&', \*STDOUT);
-    my $rc = system(@cmd);
-    open(STDIN, '<&', $oldin);
-    open(STDOUT, '>&', $oldout);
-    open(STDERR, '>&', $olderr);
-    close $oldin; close $oldout; close $olderr;
-    my $output = '';
-    if (open(my $cf, '<', $capfile)) { local $/; $output = <$cf>; close $cf; }
-    unlink $capfile;
-    unlink $infile;
-    return ($rc, $output);
+sub run_capture { return run_input('', @_); }
+
+# Text als UTF-8-Bytes. Was schon UTF-8-Bytes sind, bleibt unveraendert.
+sub to_bytes {
+    my ($s) = @_;
+    $s = '' unless defined $s;
+    return $s if !utf8::is_utf8($s) && do { my $t = $s; utf8::decode($t) };
+    utf8::encode($s);
+    return $s;
 }
 
 sub applog {
@@ -130,7 +126,7 @@ sub read_json_body {
     if (!defined($raw) || $raw eq '') { local $/; $raw = <STDIN>; }
     return {} unless $raw;
     my $data = eval { JSON::PP->new->utf8->decode($raw) };
-    if (!$data) { applog("JSON-Parse-Fehler im Request-Body: $@"); return {}; }
+    err('Anfrage nicht lesbar (kein gueltiges JSON), nichts geaendert') unless ref($data) eq 'HASH';
     applog("Body: " . JSON::PP->new->utf8->canonical->encode(redact_for_log($data)));
     return $data;
 }
@@ -171,7 +167,7 @@ sub apply_loxberry_ms {
 # -- Verschluesselung ueber das Go-Programm (AES-256-GCM, secret.key) -------
 sub crypto_call {
     my ($subcmd, $stdin_text) = @_;
-    my ($rc, $out) = run_capture_stdin([$BIN, $subcmd, $cfgfile], $stdin_text);
+    my ($rc, $out) = run_input($stdin_text, $BIN, $subcmd, $cfgfile);
     return undef if $rc != 0;
     $out =~ s/\r?\n\z//;
     return $out;
@@ -189,7 +185,9 @@ sub decrypt_secret {
     my ($stored) = @_;
     return '' unless length($stored // '');
     my $plain = crypto_call('decrypt', $stored);
-    return defined($plain) ? $plain : $stored;
+    return $stored unless defined $plain;
+    utf8::decode($plain);
+    return $plain;
 }
 
 # -- config.json ------------------------------------------------------------
@@ -215,7 +213,13 @@ sub deep_merge {
 }
 
 sub load_config {
-    my $stored = read_json_file($cfgfile) || {};
+    my $stored = {};
+    if (-e $cfgfile) {
+        # Eine beschaedigte Datei nie mit Startwerten ueberschreiben.
+        $stored = read_json_file($cfgfile);
+        err("config.json ist beschaedigt, es wurde nichts gespeichert. Bitte $cfgfile aus einer Sicherung zurueckholen oder loeschen und neu einrichten")
+            unless ref($stored) eq 'HASH';
+    }
     return deep_merge(defaults(), $stored);
 }
 
@@ -223,8 +227,11 @@ sub write_config {
     my ($c) = @_;
     my $tmp = "$cfgfile.tmp.$$";
     open(my $fh, '>', $tmp) or err("Konnte config.json nicht schreiben: $!");
-    print $fh JSON::PP->new->utf8->pretty->canonical->encode($c);
-    close $fh;
+    unless ((print $fh JSON::PP->new->utf8->pretty->canonical->encode($c)) && close($fh)) {
+        my $why = $!;
+        unlink $tmp;
+        err("Konnte config.json nicht schreiben: $why");
+    }
     rename($tmp, $cfgfile) or err("Konnte config.json nicht schreiben: $!");
 }
 
@@ -237,6 +244,17 @@ sub apply_local_broker {
     $c->{mqtt}{port} = $b->{port} + 0;
     $c->{mqtt}{username} = $b->{user};
     $c->{mqtt}{password} = encrypt_secret($b->{pass});
+}
+
+# Kein neues Passwort eingegeben: Das gespeicherte bleibt, aber nur fuer den
+# Rechner, fuer den es eingegeben wurde. Neue Adresse: neu eingeben, oder ohne
+# Benutzernamen gar keins.
+sub keep_password {
+    my ($what, $old, $new) = @_;
+    my $pass = $old->{password} // '';
+    return $pass if $pass eq '' || (lc($old->{host} // '') eq lc($new->{host} // '') && ($old->{port} || 0) == ($new->{port} || 0));
+    return '' unless length($new->{username} // '');
+    err("Neue Adresse fuer $what: bitte auch das Passwort neu eingeben");
 }
 
 sub save_config {
@@ -256,14 +274,14 @@ sub save_config {
     } elsif (length($body->{mqtt}{password} // '')) {
         $c->{mqtt}{password} = encrypt_secret($body->{mqtt}{password});
     } else {
-        $c->{mqtt}{password} = $existing->{mqtt}{password} // '';
+        $c->{mqtt}{password} = keep_password('den MQTT-Broker', $existing->{mqtt}, $c->{mqtt});
     }
     if ($c->{loxone}{use_loxberry}) {
         apply_loxberry_ms($c);
     } elsif (length($body->{loxone}{password} // '')) {
         $c->{loxone}{password} = encrypt_secret($body->{loxone}{password});
     } else {
-        $c->{loxone}{password} = $existing->{loxone}{password} // '';
+        $c->{loxone}{password} = keep_password('den Miniserver', $existing->{loxone}, $c->{loxone});
     }
     delete $c->{loxone}{password_set};
     delete $c->{$_} for qw(local_broker_info miniservers);
@@ -274,8 +292,11 @@ sub save_config {
 }
 
 sub restart_service {
-    my (undef, $out) = run_capture('sudo', '-n', 'systemctl', 'restart', $SERVICE);
-    return $out;
+    my ($saved) = @_;
+    my ($rc, $out) = run_capture('sudo', '-n', 'systemctl', 'restart', $SERVICE);
+    return $out if $rc == 0;
+    $out =~ s/\s+$//;
+    err(($saved ? 'Gespeichert, aber der' : 'Der') . ' Dienst liess sich nicht neu starten: ' . substr($out, 0, 200));
 }
 
 sub svc_status {
@@ -288,23 +309,18 @@ sub svc_status {
 }
 
 # -- Easee-Login (unabhaengig vom laufenden Dienst) --------------------------
+# Kopfzeilen und Inhalt gehen als curl-Konfiguration ueber STDIN, damit Token
+# und Passwort nicht in der Prozessliste stehen.
 sub curl_json {
     my ($method, $url, $body, $bearer) = @_;
-    my @cmd = ('curl', '-fsS', '--max-time', '10', '-X', $method);
-    push @cmd, '-H', "Authorization: Bearer $bearer" if $bearer;
-    my $bodyfile;
+    my $quote = sub { my $v = to_bytes($_[0]); $v =~ s/(["\\])/\\$1/g; $v =~ s/[\r\n]//g; return "\"$v\""; };
+    my $conf = '';
+    $conf .= 'header = ' . $quote->("Authorization: Bearer $bearer") . "\n" if $bearer;
     if ($body) {
-        $bodyfile = "/tmp/easeelox_post_$$.json";
-        open(my $fh, '>', $bodyfile) or return (1, '');
-        chmod 0600, $bodyfile;
-        print $fh JSON::PP->new->utf8->encode($body);
-        close $fh;
-        push @cmd, '-H', 'Content-Type: application/json', '--data', "\@$bodyfile";
+        $conf .= 'header = ' . $quote->('Content-Type: application/json') . "\n";
+        $conf .= 'data-binary = ' . $quote->(JSON::PP->new->utf8->encode($body)) . "\n";
     }
-    push @cmd, $url;
-    my ($rc, $out) = run_capture(@cmd);
-    unlink $bodyfile if $bodyfile;
-    return ($rc, $out);
+    return run_input($conf, 'curl', '-fsS', '--max-time', '10', '-X', $method, '-K', '-', $url);
 }
 
 sub easee_login {
@@ -334,21 +350,32 @@ sub fetch_easee_chargers {
 }
 
 # -- MQTT ueber mosquitto_pub/mosquitto_sub ----------------------------------
+# Zugang ueber die Konfigurationsdatei der Clients (0700-Ordner, 0600-Datei,
+# nach dem Aufruf geloescht), nicht als Argument in der Prozessliste.
+my $mqtt_dir;
 sub mqtt_args {
-    my $c = load_config();
-    my $m = $c->{mqtt};
-    if ($m->{use_local_broker} || !$m->{host}) {
-        if (my $b = mqtt_broker_conn()) {
-            return ('-h', $b->{host}, '-p', $b->{port},
-                    length($b->{user}) ? ('-u', $b->{user}) : (),
-                    length($b->{pass}) ? ('-P', $b->{pass}) : ());
-        }
+    my $m = load_config()->{mqtt};
+    my ($host, $port, $user, $pass);
+    my $b = ($m->{use_local_broker} || !$m->{host}) ? mqtt_broker_conn() : undef;
+    if ($b) {
+        ($host, $port, $user, $pass) = @$b{qw(host port user pass)};
+    } else {
+        return () unless $m->{host};
+        ($host, $port, $user, $pass) = ($m->{host}, $m->{port} || 1883, $m->{username}, decrypt_secret($m->{password}));
     }
-    return () unless $m->{host};
-    my $pass = decrypt_secret($m->{password});
-    return ('-h', $m->{host}, '-p', $m->{port} || 1883,
-            length($m->{username} // '') ? ('-u', $m->{username}) : (),
-            length($pass) ? ('-P', $pass) : ());
+    $mqtt_dir = File::Temp->newdir('easeelox-XXXXXXXX', TMPDIR => 1);
+    for my $prog (qw(mosquitto_pub mosquitto_sub)) {
+        open(my $fh, '>', "$mqtt_dir/$prog") or err("Konnte Zugangsdatei nicht schreiben: $!");
+        chmod 0600, "$mqtt_dir/$prog";
+        for my $o (['-u', $user], ['-P', $pass]) {
+            my $v = to_bytes($o->[1]);
+            $v =~ s/[\r\n]//g;
+            print $fh "$o->[0] $v\n" if length $v;
+        }
+        close $fh;
+    }
+    $ENV{XDG_CONFIG_HOME} = "$mqtt_dir";
+    return ('-h', $host, '-p', $port);
 }
 
 # -- Dispatch ----------------------------------------------------------------
@@ -356,10 +383,19 @@ my $action = $cgi->url_param('action') // '';
 my $method = $ENV{REQUEST_METHOD} // 'GET';
 applog("Request: action=$action method=$method") unless $action =~ /^(live|service_status)$/;
 
+# Schutz vor fremden Webseiten (CSRF): Alles, was etwas aendert oder ausloest,
+# braucht POST und eine eigene Kopfzeile. Eine fremde Seite kann sie ueber den
+# angemeldeten Browser nicht mitschicken, ohne dass dieser vorher hier
+# nachfragt (CORS), und das wird nie erlaubt.
+if ($method ne 'GET' || $action =~ /^(easee_test|set|phasetest|dashboard_public|testsurplus|service_restart)$/) {
+    err('Nur per POST') unless $method eq 'POST';
+    err('Anfrage abgelehnt - bitte die Seite im Browser neu laden') unless ($ENV{HTTP_X_EASEELOX} // '') eq '1';
+}
+
 if ($action eq 'config') {
     if ($method eq 'POST') {
         save_config(read_json_body());
-        restart_service();
+        restart_service(1);
         applog('Konfiguration gespeichert, Dienst neu gestartet');
         out({ ok => JSON::PP::true });
     }
@@ -399,7 +435,7 @@ elsif ($action eq 'easee_test') {
         $update->{easee}{charger_name} = $picked->{name};
     }
     save_config($update);
-    restart_service();
+    restart_service(1);
     applog('Login-Test erfolgreich, Zugangsdaten gespeichert');
     out({
         ok => JSON::PP::true, saved => JSON::PP::true,
@@ -420,10 +456,21 @@ elsif ($action eq 'set') {
     my $name = $body->{name} // '';
     my $value = $body->{value} // '';
     err('Unbekannte Einstellung') unless $name =~ /^(mode|min_current|manual_current|battery_priority|battery_soc_threshold|battery_boost_soc|battery_boost_w|tolerance_w|phases|allow|target_soc|target_time)$/;
+    # Gleiche Grenzen wie im Dienst (setHandler), der falsche Werte verwirft.
+    my %range = (
+        min_current => [6, 32], battery_soc_threshold => [80, 100], battery_boost_soc => [50, 100],
+        battery_boost_w => [0, 3000], tolerance_w => [0, 2000], target_soc => [10, 100],
+    );
     if ($name eq 'target_time') {
-        err('Uhrzeit wie 07:30 angeben') unless $value =~ /^\d{1,2}:\d{2}$/;
+        err('Uhrzeit wie 07:30 angeben') unless $value =~ /^([01]?\d|2[0-3]):[0-5]\d$/;
     } else {
         err('Wert muss eine Zahl sein') unless $value =~ /^\d{1,4}$/;
+        my $ok = $name eq 'mode' ? $value =~ /^([1-5]|99)$/
+            : $name eq 'phases' ? $value =~ /^[013]$/
+            : $name =~ /^(battery_priority|allow)$/ ? $value =~ /^[01]$/
+            : $name eq 'manual_current' ? ($value == 0 || ($value >= 6 && $value <= 32))
+            : ($value >= $range{$name}[0] && $value <= $range{$name}[1]);
+        err("Wert $value ist fuer $name nicht erlaubt") unless $ok;
     }
     my @args = mqtt_args();
     err('Kein MQTT-Broker eingestellt') unless @args;
@@ -480,15 +527,17 @@ elsif ($action eq 'mqtt_browse') {
     # -F '%t\t%x': Topic und Payload als Hex, je Nachricht genau eine Zeile -
     # so zerlegen mehrzeilige Payloads die Ausgabe nicht.
     my ($rc, $o) = run_capture('mosquitto_sub', @args, '-t', '#', '-W', $secs, '-C', '5000', '-F', '%t\t%x');
-    err('mosquitto_sub nicht gefunden (Paket mosquitto-clients)') if $rc == -1;
+    err('mosquitto_sub nicht gefunden (Paket mosquitto-clients)') if ($rc >> 8) == 127;
     my %seen;
     for my $line (split /\n/, $o) {
         my ($topic, $hex) = split /\t/, $line, 2;
         next unless defined $hex && length $topic && $hex =~ /^[0-9a-fA-F]*$/;
         my $bytes = pack('H*', length($hex) > 600 ? substr($hex, 0, 600) : $hex);
-        my $text = eval { my $t = $bytes; utf8::decode($t) ? $t : $bytes } // '';
+        my $text = $bytes;
+        utf8::decode($text);
         $text =~ s/[\x00-\x08\x0b-\x1f]/?/g;
         $text .= ' ...' if length($hex) > 600;
+        utf8::decode($topic);
         $seen{$topic} = $text;
     }
     # Exit-Code 27 = Zeitlimit von -W erreicht, das ist hier der Normalfall.
@@ -505,7 +554,7 @@ elsif ($action eq 'service_status') {
 }
 elsif ($action eq 'service_restart') {
     applog("Neustart von $SERVICE angefordert");
-    my $o = restart_service();
+    my $o = restart_service(0);
     out({ ok => JSON::PP::true, output => $o });
 }
 elsif ($action eq 'decisions') {

@@ -26,11 +26,28 @@ in `config.json`, wirkt sofort, der Dienst läuft weiter).
   wenn das Fahrzeug vorher mit PV lädt
 - **Regelung:** Entscheidung des Reglers mit Begründung, zuletzt gesendeter
   Strom, Phasenwechsel heute
+- **Ladeverlauf:** Ladeleistung der letzten 1, 6, 12 oder 24 Stunden, siehe unten
 - Netz, Überschuss, Hausspeicher, Fahrzeug, Diese Ladung
 - **Geladene Energie:** heute, diese Woche (ab Montag), dieser Monat, dieses Jahr
 
 Das Aussehen folgt dem LoxBerry (`--lb-*` aus dessen `design-tokens.css`). Die
 eigenen Seiten richten sich nach der Einstellung Hell/Dunkel des Geräts.
+
+## Ladeverlauf
+
+Violett ist 1-phasiges, grün 3-phasiges Laden. Darunter steht die geladene
+Energie je Phasenzahl im gewählten Zeitraum. Antippen oder Überfahren zeigt
+Uhrzeit, Leistung und Phasen. Der Zeitraum bleibt je Gerät gespeichert.
+
+Der Dienst merkt sich je 30 s die mittlere Leistung und die Phasenzahl, 24
+Stunden lang. Für 6, 12 und 24 Stunden fasst das Diagramm 1, 2 und 4 Minuten
+zusammen; wechselt darin die Phasenzahl, gilt die mit mehr Energie. Graue
+Bereiche heißen: nichts aufgezeichnet, weil der Dienst nicht lief oder die
+Verbindung zur Easee-Cloud fehlte.
+
+Die Werte liegen in `log/plugins/easeelox/history.json` (im RAM). Eine Kopie in
+`config/plugins/easeelox/` entsteht stündlich und beim Beenden. Nach einem
+Stromausfall kann deshalb bis zu eine Stunde fehlen.
 
 ## Geladene Energie
 
@@ -64,7 +81,7 @@ Nur über VPN ins Heimnetz, dann gelten dieselben Adressen. Den LoxBerry nicht
 ins Internet stellen, also keine Portfreigabe und keinen Reverse Proxy
 einrichten.
 
-Ohne Anmeldung sieht jeder im Heimnetz auch, ob das Fahrzeug da ist und bis wann
-es geladen sein soll. Ausgegeben werden nur die Werte aus
+Ohne Anmeldung sieht jeder im Heimnetz auch, ob das Fahrzeug da ist, wann es in
+den letzten 24 Stunden geladen hat und bis wann es geladen sein soll. Ausgegeben werden nur die Werte aus
 `webfrontend/html/dashboard_common.php`: keine Zugangsdaten, keine
 Seriennummer, keine Einstellungen.

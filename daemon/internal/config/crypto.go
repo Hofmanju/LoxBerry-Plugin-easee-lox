@@ -30,10 +30,34 @@ func keyPath(configPath string) string {
 	return filepath.Join(filepath.Dir(configPath), keyFileName)
 }
 
+// loadKey liest den Schluessel und legt nie einen neuen an.
+func loadKey(configPath string) ([]byte, error) {
+	data, err := os.ReadFile(keyPath(configPath))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) != 32 {
+		return nil, fmt.Errorf("%s ist beschaedigt (%d statt 32 Byte)", keyFileName, len(data))
+	}
+	return data, nil
+}
+
+// loadOrCreateKey legt beim ersten Verschluesseln einen Schluessel an. Ein
+// beschaedigter wird als secret.key.defekt aufgehoben und ersetzt: Damit
+// verschluesselte Passwoerter sind ohnehin verloren und muessen neu
+// eingegeben werden. Ist die Datei nur nicht lesbar (Rechte), bleibt sie.
 func loadOrCreateKey(configPath string) ([]byte, error) {
 	path := keyPath(configPath)
-	if data, err := os.ReadFile(path); err == nil && len(data) == 32 {
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil && len(data) == 32:
 		return data, nil
+	case err == nil:
+		if err := os.Rename(path, path+".defekt"); err != nil {
+			return nil, fmt.Errorf("beschaedigter Schluessel %s laesst sich nicht ersetzen: %w", path, err)
+		}
+	case !os.IsNotExist(err):
+		return nil, fmt.Errorf("Schluesseldatei nicht lesbar: %w", err)
 	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
@@ -43,6 +67,12 @@ func loadOrCreateKey(configPath string) ([]byte, error) {
 		return nil, fmt.Errorf("Schluesseldatei %s konnte nicht geschrieben werden: %w", path, err)
 	}
 	return key, nil
+}
+
+// looksEncrypted: Base64 mit mindestens Nonce und Pruefsumme.
+func looksEncrypted(s string) bool {
+	data, err := base64.StdEncoding.DecodeString(s)
+	return err == nil && len(data) >= 28
 }
 
 func newGCM(key []byte) (cipher.AEAD, error) {
@@ -85,7 +115,7 @@ func Decrypt(configPath, stored string) (plaintext string, ok bool) {
 	if stored == "" {
 		return "", true
 	}
-	key, err := loadOrCreateKey(configPath)
+	key, err := loadKey(configPath)
 	if err != nil {
 		return "", false
 	}

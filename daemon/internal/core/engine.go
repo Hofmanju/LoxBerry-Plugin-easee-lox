@@ -91,7 +91,10 @@ type Engine struct {
 	lastObsTime  time.Time
 	opMode       int
 	opModeKnown  bool
+	plugged      bool // Auto steckt; Offline und Fehler aendern daran nichts
+	plugKnown    bool
 	powerW       float64
+	powerOld     bool // seit der Trennung von Easee keine neue Ladeleistung
 	sessionKWh   float64
 	totalKWh     float64
 	dynCurrent   float64
@@ -138,6 +141,11 @@ type Engine struct {
 	energySavedAt time.Time
 	energyStart   time.Time // ab hier ist die eigene Zaehlung lueckenlos bekannt
 	energyHist    []energyStep
+	// Ladeverlauf 24 h (history.go)
+	history     []historyPoint
+	histSlot    historySlot
+	histChanged bool
+	histSavedAt time.Time
 	// recGuard: Ueberschuss aus der Empfehlung ist gerade durch Netzbezug
 	// oder Akku-Entladung begrenzt (regInput.GuardNow)
 	recGuard bool
@@ -157,12 +165,13 @@ type Engine struct {
 	control      EaseeControl
 
 	// Box-Werte fuer Phasentest und Anzeige
-	phaseMode     int
-	circuitDyn    [3]float64 // Observation 111-113
-	circuitSeen   [3]bool    // 111-113 schon empfangen
-	circuitBefore *[3]int    // Stromkreis-Grenzen vor dem ersten Phasentest
-	dynKnown      bool       // Observation 48 schon empfangen
-	signalrSince  time.Time  // letzter Wechsel der SignalR-Verbindung
+	phaseMode    int
+	circuitDyn   [3]float64  // Observation 111-113
+	circuitSeen  [3]bool     // 111-113 schon empfangen
+	circuitMem   circuitFile // eigene Umschaltung (circuit.go)
+	circuitKnown bool        // circuit.json gelesen oder geschrieben
+	dynKnown     bool        // Observation 48 schon empfangen
+	signalrSince time.Time   // letzter Wechsel der SignalR-Verbindung
 
 	// Nicht uebernommene Befehle wiederholen, Sendefehler mit Abstand.
 	circuitAt                    time.Time // Stromkreis zuletzt gesendet
@@ -223,9 +232,12 @@ func New(cfg *config.Config, paths Paths) *Engine {
 		published:    map[string]string{},
 		done:         make(chan struct{}),
 	}
+	e.circuitMem, e.circuitKnown = loadCircuit(paths.State)
 	e.restoreSessionLocked(time.Now())
 	e.energy = loadEnergy(paths.State, cfg.Easee.ChargerID, time.Now())
 	e.energyStart = time.Now()
+	e.history, e.histSavedAt = loadHistory(paths, time.Now()), time.Now()
+	e.histChanged = len(e.history) > 0
 	if e.sessRestored {
 		log.Printf("Diese Ladung nach Neustart uebernommen: %.2f kWh (eigene Rechnung %.2f kWh, PV %.0f von %.0f Wh)",
 			e.sessionKWh, e.sessOwnWh/1000, e.sessPVWh, e.sessTotalWh)
@@ -288,11 +300,30 @@ func (e *Engine) Connect() {
 }
 
 func (e *Engine) subscribe(c mqtt.Client) {
+	// Je Topic ein Abo: Zwei Quellen duerfen dasselbe Topic nutzen (z. B. ein
+	// JSON mit Netz- und Speicherleistung), paho kennt aber nur einen
+	// Empfaenger je Topic.
+	handlers := map[string][]mqtt.MessageHandler{}
+	var order []string
 	sub := func(t string, h mqtt.MessageHandler) {
-		if tok := c.Subscribe(t, 1, h); tok.WaitTimeout(5*time.Second) && tok.Error() != nil {
-			log.Printf("mqtt: Abonnieren von %s fehlgeschlagen: %v", t, tok.Error())
+		if handlers[t] == nil {
+			order = append(order, t)
 		}
+		handlers[t] = append(handlers[t], h)
 	}
+	defer func() {
+		for _, t := range order {
+			hs := handlers[t]
+			h := func(c mqtt.Client, msg mqtt.Message) {
+				for _, f := range hs {
+					f(c, msg)
+				}
+			}
+			if tok := c.Subscribe(t, 1, h); tok.WaitTimeout(5*time.Second) && tok.Error() != nil {
+				log.Printf("mqtt: Abonnieren von %s fehlgeschlagen: %v", t, tok.Error())
+			}
+		}
+	}()
 	sub(e.topic("set/mode"), e.setHandler("mode"))
 	sub(e.topic("set/min_current"), e.setHandler("min_current"))
 	sub(e.topic("set/manual_current"), e.setHandler("manual_current"))
@@ -456,7 +487,7 @@ func (e *Engine) setHandler(name string) mqtt.MessageHandler {
 			// Test 17.12.: der Baustein nimmt "Laden erlaubt" ohne Auto
 			// nach 2 s selbst wieder auf 0. Nur mit angestecktem Auto
 			// auswerten; beim Anstecken wird der Stopp aufgehoben.
-			if v == 0 && !(e.opModeKnown && carConnected(e.opMode)) {
+			if v == 0 && !e.plugged {
 				problem = "ohne angestecktes Fahrzeug ignoriert"
 			} else {
 				s.Stopped = v == 0
@@ -836,6 +867,9 @@ func (e *Engine) HandleSignalRState(connected bool) {
 	e.signalr = st
 	if changed {
 		e.signalrSince = time.Now()
+		if !connected {
+			e.powerOld = true
+		}
 	}
 	if connected {
 		e.easeeState = "verbunden"
@@ -866,19 +900,22 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 	if numErr == nil {
 		switch o.ID {
 		case obsOpMode:
-			old, known := e.opMode, e.opModeKnown
 			e.opMode, e.opModeKnown = int(f), true
-			if known && carConnected(old) != carConnected(e.opMode) {
-				if carConnected(e.opMode) {
-					event = "Fahrzeug angesteckt"
-					if e.settings.Stopped {
-						e.settings.Stopped = false
-						_ = saveSettings(e.paths.State, e.settings)
-						event += ", Loxone-Stopp aufgehoben (neue Sitzung)"
-					}
-				} else {
+			// Nur Status 1 heisst abgesteckt. Offline (0) und Fehler (5)
+			// sagen nichts ueber das Kabel, es gilt der letzte Stand.
+			if in := carConnected(e.opMode); in || e.opMode == 1 {
+				if e.plugKnown && in != e.plugged {
 					event = "Fahrzeug abgesteckt"
+					if in {
+						event = "Fahrzeug angesteckt"
+						if e.settings.Stopped {
+							e.settings.Stopped = false
+							_ = saveSettings(e.paths.State, e.settings)
+							event += ", Loxone-Stopp aufgehoben (neue Sitzung)"
+						}
+					}
 				}
+				e.plugged, e.plugKnown = in, true
 			}
 			// Neue Ladung beginnt mit dem Anstecken. "Offline" (0) zaehlt
 			// nicht als abgesteckt.
@@ -889,7 +926,7 @@ func (e *Engine) HandleObservation(o easee.Observation) {
 				e.sessionKWh, e.sessOwnWh, e.sessPVWh, e.sessTotalWh = 0, 0, 0, 0
 			}
 		case obsTotalPowerKW:
-			e.powerW = f * 1000
+			e.powerW, e.powerOld = f*1000, false
 		case obsSessionKWh:
 			// Easee schickt zwischendurch 0 (evcc ignoriert das ebenso) und
 			// zaehlt nach einer Pause evtl. neu. Zurueckgesetzt wird nur
@@ -966,9 +1003,10 @@ func (e *Engine) Run(stop <-chan struct{}) {
 
 func (e *Engine) tick(now time.Time) {
 	e.mu.Lock()
+	boxW := e.boxPowerLocked()
 	stale := time.Duration(e.cfg.Sources.StaleAfterS) * time.Second
 	in := SurplusInput{
-		WallboxW: e.powerW,
+		WallboxW: boxW,
 		ReserveW: float64(e.cfg.Charging.ReserveW),
 	}
 	if e.batPower.fresh(now, socStale(stale)) {
@@ -1064,8 +1102,8 @@ func (e *Engine) tick(now time.Time) {
 			e.surplusReason = "kein aktueller Wert auf in/surplus_w"
 			e.surplusValid = e.holdSurplusLocked(now, e.loxSurplus, stale, math.Inf(1))
 		}
-	case !e.cfg.Sources.GridPower.Enabled():
-		e.surplusValid, e.surplusReason = false, "kein Topic für Netzleistung eingestellt"
+	case e.grid.t.IsZero():
+		e.surplusValid, e.surplusReason = false, "noch keine Netzleistung auf "+e.sourceTopic(e.cfg.Sources.GridPower, "in/grid_w")
 	case !e.grid.fresh(now, stale):
 		e.surplusReason = "Netzleistung ohne aktuellen Wert"
 		e.surplusValid = e.holdSurplusLocked(now, e.grid, stale, math.Inf(1))
@@ -1086,21 +1124,22 @@ func (e *Engine) tick(now time.Time) {
 	}
 
 	if dtH := now.Sub(e.lastTick).Hours(); !e.lastTick.IsZero() && e.signalr == "connected" && dtH > 0 && dtH < 0.1 {
-		e.sessOwnWh += e.powerW * dtH
-		e.energyTickLocked(now, e.powerW*dtH/1000)
+		e.sessOwnWh += boxW * dtH
+		e.energyTickLocked(now, boxW*dtH/1000)
+		e.historyTickLocked(now, boxW, dtH*3600, e.phasesLocked())
 	}
 	// PV-Anteil: was die Wallbox zieht, minus Netzbezug und Batterie-
 	// Entladung, ist PV. Naeherung, solange keine eigenen Messwerte vorliegen.
-	if !e.lastTick.IsZero() && e.powerW > 50 && e.grid.fresh(now, stale) {
+	if !e.lastTick.IsZero() && boxW > 50 && e.grid.fresh(now, stale) {
 		dtH := now.Sub(e.lastTick).Hours()
 		if dtH > 0 && dtH < 0.1 {
-			pv := e.powerW - math.Max(e.grid.v, 0)
+			pv := boxW - math.Max(e.grid.v, 0)
 			if in.BatteryValid && in.BatteryW < 0 {
 				pv += in.BatteryW
 			}
-			pv = math.Max(0, math.Min(pv, e.powerW))
+			pv = math.Max(0, math.Min(pv, boxW))
 			e.sessPVWh += pv * dtH
-			e.sessTotalWh += e.powerW * dtH
+			e.sessTotalWh += boxW * dtH
 		}
 	}
 	e.lastTick = now
@@ -1135,6 +1174,7 @@ func (e *Engine) tick(now time.Time) {
 	e.execute(now, act)
 	e.publishAll()
 	e.writeLive(now)
+	e.writeHistory(now, false)
 }
 
 // SetControl setzt die Verbindung, ueber die Befehle an die Wallbox gehen
@@ -1242,21 +1282,29 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 	} else {
 		e.shadowTarget = Target{}
 	}
+	if live {
+		e.circuitTrackLocked(now)
+	}
 	if !connected {
 		e.sent = sentState{}
 		e.sessionCharged, e.sessionReady, e.kicks, e.lastKick, e.waitingSince = false, false, 0, time.Time{}, time.Time{}
-		if c := e.circuitDyn; e.circuitPhases == 0 && c[0] > 0 && c[1] == 0 && c[2] == 0 {
-			e.circuitPhases = 1
+		if !e.opModeKnown || e.opMode != 1 {
+			return events, act // offline, Fehler: nicht sicher abgesteckt
 		}
-		lost := live && canSwitch && e.circuitPhases == 3 && e.circuitShowsLocked() == 1 && e.circuitLostLocked(now)
+		if live && e.circuitPhases == 1 && e.feedbackLocked(now) && now.Sub(e.circuitAt) >= verifyCircuitAfter &&
+			e.circuitAllSeenLocked() && !e.circuitOursLocked() {
+			// Die Grenzen sind inzwischen von anderer Seite gesetzt.
+			e.circuitPhases, e.circuitMem = 0, circuitFile{}
+			e.saveCircuitLocked()
+		}
+		lost := live && e.circuitPhases == 3 && e.circuitOursLocked() && e.circuitLostLocked(now)
 		if lost {
 			e.circuitResend.mark(now)
 		}
 		if (e.circuitPhases == 1 || lost) && !e.circuitFail.blocked(now) {
 			// Fuer die naechste Sitzung wieder 3 Phasen freigeben.
-			c := e.circuitValuesLocked(3)
+			c := e.circuitSwitchLocked(now, 3, live)
 			events = append(events, fmt.Sprintf("%s: Stromkreis %d/%d/%d A (Fahrzeug abgesteckt, wieder 3 Phasen frei)", verb, c[0], c[1], c[2]))
-			e.circuitPhases, e.circuitAt = 3, now
 			if live {
 				act.circuit = &c
 			}
@@ -1275,34 +1323,24 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 
 	// Phasen ueber den Stromkreis
 	stuck3 := false // Umschalten auf 1 Phase steht noch aus
-	if canSwitch && t.Charge {
+	if canSwitch && t.Charge && !(live && e.circuitForeignLocked(now)) {
 		cur := e.circuitPhases
 		if cur == 0 {
-			// unbekannt (z. B. nach Neustart): aus den Stromkreis-Grenzen lesen
-			cur = 3
-			if c := e.circuitDyn; c[0] > 0 && c[1] == 0 && c[2] == 0 {
-				cur = 1
-				e.circuitPhases = 1
-			}
+			cur = 3 // eigene 1-phasige Grenze erkennt circuitTrackLocked
 		}
 		if t.Phases != cur && e.circuitFail.blocked(now) {
 			stuck3 = t.Phases == 1
 		} else if t.Phases != cur {
-			if t.Phases == 1 && e.circuitBefore == nil && live {
-				before := [3]int{int(e.circuitDyn[0]), int(e.circuitDyn[1]), int(e.circuitDyn[2])}
-				e.circuitBefore = &before
-			}
-			c := e.circuitValuesLocked(t.Phases)
+			c := e.circuitSwitchLocked(now, t.Phases, live)
 			events = append(events, fmt.Sprintf("%s: Stromkreis %d/%d/%d A (%d-phasig)", verb, c[0], c[1], c[2], t.Phases))
-			e.circuitPhases, e.circuitAt, e.circuitResend = t.Phases, now, resender{}
+			e.circuitResend = resender{}
 			if live {
 				act.circuit = &c
 			}
 		} else if live && e.circuitLostLocked(now) && !e.circuitFail.blocked(now) {
-			c := e.circuitValuesLocked(t.Phases)
+			c := e.circuitSwitchLocked(now, t.Phases, true)
 			d := e.circuitDyn
 			events = append(events, fmt.Sprintf("%s: Stromkreis %d/%d/%d A erneut, Box meldet %s/%s/%s A", verb, c[0], c[1], c[2], fmtA(d[0]), fmtA(d[1]), fmtA(d[2])))
-			e.circuitAt = now
 			e.circuitResend.mark(now)
 			act.circuit = &c
 		}
@@ -1378,19 +1416,6 @@ func (e *Engine) regulateLocked(now time.Time) ([]string, actions) {
 		act.current = &want
 	}
 	return events, act
-}
-
-// circuitValuesLocked: Stromkreis-Grenzen fuer 1 oder 3 Phasen. 3 Phasen =
-// Werte vor dem ersten Umschalten, sonst die 1-phasige Grenze auf allen.
-func (e *Engine) circuitValuesLocked(n int) [3]int {
-	limit := e.cfg.Charging.MaxCurrent1P
-	if n == 1 {
-		return [3]int{limit, 0, 0}
-	}
-	if b := e.circuitBefore; b != nil && b[0] > 0 && b[1] > 0 && b[2] > 0 {
-		return *b
-	}
-	return [3]int{limit, limit, limit}
 }
 
 // execute schickt die Befehle eines Takts: erst Stromkreis, dann
@@ -1494,10 +1519,11 @@ func (e *Engine) statusLocked() (int, string) {
 	case 1:
 		return 0, "kein Fahrzeug"
 	case 3:
-		if e.grid.t.IsZero() || e.powerW <= 0 {
+		boxW := e.boxPowerLocked()
+		if e.grid.t.IsZero() || boxW <= 0 {
 			return 2, "lädt"
 		}
-		if math.Max(e.grid.v, 0) > e.powerW/2 {
+		if math.Max(e.grid.v, 0) > boxW/2 {
 			return 3, "lädt Netz"
 		}
 		return 2, "lädt PV"
@@ -1632,10 +1658,11 @@ func (e *Engine) stateValues() map[string]string {
 		v["warning"] = e.warning
 	}
 	if e.opModeKnown {
-		v["car_connected"] = btoa(carConnected(e.opMode))
-		v["power_w"] = ftoa(math.Round(e.powerW), 0)
-		v["power_kw"] = ftoa(e.powerW/1000, 3) // fuer den Loxone-Wallbox-Baustein
-		v["op_mode"] = itoa(e.opMode)          // Easee-Betriebszustand 1-6 wie bisher easee_home
+		v["car_connected"] = btoa(e.plugged)
+		boxW := e.boxPowerLocked()
+		v["power_w"] = ftoa(math.Round(boxW), 0)
+		v["power_kw"] = ftoa(boxW/1000, 3) // fuer den Loxone-Wallbox-Baustein
+		v["op_mode"] = itoa(e.opMode)      // Easee-Betriebszustand 1-6 wie bisher easee_home
 		v["current_a"] = atoa1(e.dynCurrent)
 		v["phases"] = itoa(e.phasesLocked())
 		v["session_kwh"] = ftoa(math.Max(e.sessionKWh, e.sessOwnWh/1000), 2)
@@ -1843,8 +1870,8 @@ func (e *Engine) writeLive(now time.Time) {
 		Box: liveBox{
 			PhaseMode: e.phaseMode, OutputPhase: e.outputPhase, Phases: e.phasesLocked(),
 			Currents: e.phaseCurrent, CircuitDynamic: e.circuitDyn, ChargerDynamic: e.dynCurrent,
-			MaxCurrent: e.maxCurrent, PowerW: math.Round(e.powerW), ReasonNoCurrent: e.reasonNoCurr,
-			CircuitSaved: e.circuitBefore,
+			MaxCurrent: e.maxCurrent, PowerW: math.Round(e.boxPowerLocked()), ReasonNoCurrent: e.reasonNoCurr,
+			CircuitSaved: e.circuitMem.Before,
 		},
 		Surplus: liveSurplus{
 			Valid: e.surplusValid, Reason: e.surplusReason, Held: e.surplusHeld,
@@ -1887,6 +1914,7 @@ func (e *Engine) Close() {
 		e.saveSessionLocked(time.Now(), true)
 		e.saveEnergyLocked(time.Now(), true)
 		e.mu.Unlock()
+		e.writeHistory(time.Now(), true)
 		if e.client != nil && e.client.IsConnected() {
 			e.client.Publish(e.topic("bridge/signalr"), 1, true, "disconnected").WaitTimeout(time.Second)
 			e.client.Publish(e.topic("bridge/status"), 1, true, "0").WaitTimeout(time.Second)

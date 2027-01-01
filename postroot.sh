@@ -58,21 +58,37 @@ if ! "$BINDIR/easeelox" version >/dev/null 2>&1; then
 fi
 echo "easeelox Version: $("$BINDIR/easeelox" version)"
 
-# Von preupgrade.sh gesicherte Dateien zurueckholen.
-BACKUP_DIR="/tmp/easeelox-preupgrade-backup"
-for f in config.json secret.key state.json alarm.json loxone_token.json session.json energy.json; do
-  [ -f "$BACKUP_DIR/$f" ] && cp -a "$BACKUP_DIR/$f" "$CFGDIR/$f"
-done
+# Von preupgrade.sh gesicherte Dateien zurueckholen. Die Sicherung wird erst
+# geloescht, wenn alles nachweislich zurueck ist. Links werden nicht verfolgt,
+# dieses Skript laeuft als root.
+BACKUP_DIR="${5:-/opt/loxberry}/data/plugins/.${3:-easeelox}-update-backup"
+RESTORED=1
+if [ -d "$BACKUP_DIR" ] && [ ! -L "$BACKUP_DIR" ]; then
+  for f in config.json secret.key state.json alarm.json loxone_token.json session.json energy.json circuit.json; do
+    [ -f "$BACKUP_DIR/$f" ] && [ ! -L "$BACKUP_DIR/$f" ] || continue
+    if ! { cp -p "$BACKUP_DIR/$f" "$CFGDIR/$f" && cmp -s "$BACKUP_DIR/$f" "$CFGDIR/$f"; }; then
+      RESTORED=0
+      echo "<ERROR> $f nicht zurueckgeholt." >&2
+    fi
+  done
+fi
+if [ -f "$BACKUP_DIR/history.json" ] && [ ! -L "$BACKUP_DIR/history.json" ]; then
+  cp -p "$BACKUP_DIR/history.json" "$CFGDIR/history.json"
+fi
 # Entscheidungsprotokoll liegt dauerhaft im Datenordner (14 Tage). Gesichertes
 # zurueckholen, beim ersten Mal das bisherige aus dem Log-Ordner uebernehmen.
-if [ -f "$BACKUP_DIR/decisions.log" ] && [ ! -s "$DATADIR/decisions.log" ]; then
+if [ -f "$BACKUP_DIR/decisions.log" ] && [ ! -L "$BACKUP_DIR/decisions.log" ] && [ ! -s "$DATADIR/decisions.log" ]; then
   cp -a "$BACKUP_DIR/decisions.log" "$DATADIR/decisions.log"
 fi
 if [ ! -f "$DATADIR/decisions.log" ] && [ -f "$LOGDIR/decisions.log" ]; then
   cp -a "$LOGDIR/decisions.log" "$DATADIR/decisions.log"
 fi
 chown loxberry:loxberry "$DATADIR/decisions.log" 2>/dev/null || true
-rm -rf "$BACKUP_DIR"
+if [ "$RESTORED" = 1 ]; then
+  rm -rf "${BACKUP_DIR:?}"
+else
+  echo "<ERROR> Einstellungen unvollstaendig zurueckgeholt. Die Sicherung bleibt in $BACKUP_DIR" >&2
+fi
 
 if [ ! -f "$CFGDIR/config.json" ]; then
   cp "$PSCRIPTFOLDER/config/config.json.default" "$CFGDIR/config.json"

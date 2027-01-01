@@ -8,4 +8,5 @@ if (!ed_public_enabled()) {
     echo '{"ok":false,"disabled":true}';
     exit;
 }
-ed_send_data();
+if (isset($_GET["history"])) ed_send_history($_GET["history"]);
+else ed_send_data();

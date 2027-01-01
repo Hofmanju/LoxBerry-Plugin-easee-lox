@@ -66,6 +66,21 @@ func (e *Engine) holdSurplusLocked(now time.Time, src sample, stale time.Duratio
 	return true
 }
 
+// boxPowerLocked: Ladeleistung in W. Nach einer Trennung von Easee steht der
+// letzte Messwert still. Damit rechnete der Regler den Ueberschuss zu hoch und
+// lud aus dem Netz. Bis ein neuer Wert kommt, gilt deshalb hoechstens die
+// zuletzt freigegebene Leistung; mehr kann die Box nicht ziehen.
+func (e *Engine) boxPowerLocked() float64 {
+	if !e.powerOld || e.cfg.Control.Mode != "live" || !e.sent.Known {
+		return e.powerW
+	}
+	p := 3
+	if e.sent.Phases == 1 {
+		p = 1
+	}
+	return math.Min(e.powerW, e.sent.Amps*float64(p*e.cfg.Charging.Voltage))
+}
+
 // ── Rueckmeldung der Box ────────────────────────────────────────────────
 
 // resender zaehlt Wiederholungen eines nicht uebernommenen Befehls.
@@ -102,7 +117,7 @@ func (e *Engine) currentLostLocked(now time.Time) bool {
 // circuitShowsLocked: Phasenzahl nach den Stromkreis-Grenzen der Box,
 // 0 = unbekannt oder keine der beiden Einstellungen.
 func (e *Engine) circuitShowsLocked() int {
-	if !e.circuitSeen[0] || !e.circuitSeen[1] || !e.circuitSeen[2] {
+	if !e.circuitAllSeenLocked() {
 		return 0
 	}
 	on := func(i int) bool { return e.circuitDyn[i] >= verifyDiffA }
@@ -119,7 +134,7 @@ func (e *Engine) circuitShowsLocked() int {
 // Phasenzahl. Verglichen wird nur, welche Phasen frei sind; die Hoehe kann
 // auch ein Betreiber oder Lastmanagement festlegen.
 func (e *Engine) circuitLostLocked(now time.Time) bool {
-	if e.circuitPhases == 0 || !e.circuitSeen[0] || !e.circuitSeen[1] || !e.circuitSeen[2] || !e.feedbackLocked(now) {
+	if e.circuitPhases == 0 || !e.circuitAllSeenLocked() || !e.feedbackLocked(now) {
 		return false
 	}
 	if e.circuitShowsLocked() == e.circuitPhases {

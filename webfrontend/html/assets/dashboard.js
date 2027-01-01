@@ -36,7 +36,11 @@ window.EASEEDASH = (function () {
         '<div class="ed-line" data-id="plan-l"></div><div class="ed-s" data-id="plan-s"></div></div>' +
       '<div class="ed-card"><div class="ed-k" data-id="ctl-k">Regelung</div><div class="ed-big" data-id="ctl">–</div>' +
         '<div class="ed-line" data-id="ctl-l"></div><div class="ed-s" data-id="ctl-s"></div></div>' +
-    '</div></div><div class="ed-tiles">' +
+    '</div></div><div class="ed-card ed-hist"><div class="ed-hist-head"><div class="ed-k">Ladeverlauf</div><div class="ed-range" role="group" aria-label="Zeitraum">' +
+      range(1) + range(6) + range(12) + range(24) + '</div></div>' +
+      '<div class="ed-read" data-id="h-read"></div><div class="ed-plot" data-id="h-plot"></div>' +
+      '<div class="ed-legend"><span><i class="p1"></i>1\u2011phasig <b data-id="h-1"></b></span><span><i class="p3"></i>3\u2011phasig <b data-id="h-3"></b></span>' +
+      '<span data-id="h-gap"><i class="gap"></i>keine Aufzeichnung</span></div></div><div class="ed-tiles">' +
       tile('grid', 'Netz') + tile('surplus', 'Überschuss') + tile('bat', 'Hausspeicher') + tile('car', 'Fahrzeug') + tile('session', 'Diese Ladung') +
     '</div><div class="ed-card ed-energy"><div class="ed-k">Geladene Energie</div><div class="ed-sums">' +
       sum('day', 'Heute') + sum('week', 'Diese Woche') + sum('month', 'Dieser Monat') + sum('year', 'Dieses Jahr') +
@@ -44,6 +48,7 @@ window.EASEEDASH = (function () {
   function sum(id, name) {
     return '<div class="ed-sum"><div class="ed-k">' + name + '</div><div class="ed-v" data-id="e-' + id + '">–</div></div>';
   }
+  function range(h) { return '<button type="button" data-role="none" data-hours="' + h + '">' + h + ' h</button>'; }
   function phaseRow(n) {
     return '<div class="ed-phase"><span class="n">L' + n + '</span><div class="ed-track"><div class="ed-bar" data-id="bar' + n + '"></div><div class="ed-tick" data-id="tick' + n + '"></div></div>' +
       '<span class="a" data-id="a' + n + '">–</span><span class="u" data-id="u' + n + '"></span></div>';
@@ -98,6 +103,128 @@ window.EASEEDASH = (function () {
       }
       text('e-note', e && e.since ? 'Gezählt ab ' + e.since + '. Frühere Ladungen konnte die Easee-Cloud noch nicht liefern.' : '');
     }
+
+    // ── Ladeverlauf: Treppenlinie mit Flaeche, Farbe nach Phasenzahl ──
+    var hist = null, hours = 6, histAt = 0, histW = 0, cursor = -1, buttons = root.querySelectorAll('[data-hours]');
+    try { hours = +window.localStorage.getItem('easeelox-hours') || 6; } catch (e) { hours = 6; }
+    if ([1, 6, 12, 24].indexOf(hours) < 0) hours = 6;
+    function svg(tag, attr, parent) {
+      var n = document.createElementNS('http://www.w3.org/2000/svg', tag), k;
+      for (k in attr) if (attr.hasOwnProperty(k)) n.setAttribute(k, attr[k]);
+      if (parent) parent.appendChild(n);
+      return n;
+    }
+    function clock(t) { // Uhrzeit des LoxBerry
+      var d = new Date((t + hist.tz) * 1000), m = d.getUTCMinutes();
+      return d.getUTCHours() + ':' + (m < 10 ? '0' : '') + m;
+    }
+    function phaseText(p) { return p[2] ? p[2] + '\u2011phasig' : p[1] >= 50 ? 'Phasen unbekannt' : 'lädt nicht'; }
+    function phaseClass(p) { return p[2] === 1 ? 'p1' : p[2] > 1 ? 'p3' : 'p0'; }
+    function plotBox() { return { l: 30, r: 6, t: 8, h: 160, w: Math.max(200, el['h-plot'].clientWidth) }; }
+
+    function drawHist() {
+      var h = hist, b = plotBox(), box = el['h-plot'], pts = h.points, i, j, s, v, p, top = 0, yStep, xStep, gaps = false;
+      var iw = b.w - b.l - b.r, x = function (t) { return b.l + (t - h.from) / (h.to - h.from) * iw; };
+      histW = b.w;
+      for (i = 0; i < pts.length; i++) top = Math.max(top, pts[i][1] / 1000);
+      top = top <= 3.9 ? 4 : top <= 7.8 ? 8 : Math.ceil(top / 4 + 0.05) * 4;
+      yStep = top <= 4 ? 1 : top <= 8 ? 2 : 4;
+      var y = function (kw) { return b.t + b.h - kw / top * b.h; };
+      box.innerHTML = '';
+      s = svg('svg', { width: b.w, height: b.t + b.h + 22, tabindex: 0, role: 'img', 'aria-label': 'Ladeleistung der letzten ' + (h.hours === 1 ? 'Stunde' : h.hours + ' Stunden') + ': ' + num(h.kwh1, 1) + ' kWh 1-phasig, ' + num(h.kwh3, 1) + ' kWh 3-phasig' }, box);
+      // Luecken zuerst, damit das Raster darueber liegt
+      function gap(a, z) {
+        if (z - a < 2 * h.step + 1) return;
+        gaps = true;
+        svg('rect', { x: x(a), y: b.t, width: Math.max(1, x(z) - x(a)), height: b.h, 'class': 'gap' }, s);
+      }
+      p = h.from;
+      for (i = 0; i < pts.length; i++) { gap(p, pts[i][0]); p = pts[i][0] + h.step; }
+      gap(p, h.to);
+      for (v = 0; v <= top; v += yStep) {
+        svg('line', { x1: b.l, x2: b.w - b.r, y1: Math.round(y(v)) + 0.5, y2: Math.round(y(v)) + 0.5, 'class': v ? 'grid' : 'axis' }, s);
+        svg('text', { x: b.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, s).textContent = v;
+      }
+      xStep = { 1: 600, 6: 3600, 12: 7200, 24: 14400 }[h.hours];
+      if (iw / ((h.to - h.from) / xStep) < 42) xStep = { 1: 900, 6: 7200, 12: 10800, 24: 21600 }[h.hours];
+      for (v = Math.ceil((h.from + h.tz) / xStep) * xStep - h.tz; v <= h.to; v += xStep) {
+        if (x(v) < b.l + 12 || x(v) > b.w - 16) continue;
+        svg('line', { x1: x(v), x2: x(v), y1: b.t + b.h, y2: b.t + b.h + 4, 'class': 'axis' }, s);
+        svg('text', { x: x(v), y: b.t + b.h + 18, 'text-anchor': 'middle' }, s).textContent = clock(v);
+      }
+      // Zusammenhaengende Abschnitte gleicher Phasenzahl
+      for (i = 0; i < pts.length; i = j) {
+        var line = '', c = phaseClass(pts[i]);
+        for (j = i; j < pts.length && phaseClass(pts[j]) === c && (j === i || pts[j][0] - pts[j - 1][0] <= 2 * h.step); j++) {
+          line += (j === i ? 'M' : 'L') + x(pts[j][0]).toFixed(1) + ' ' + y(pts[j][1] / 1000).toFixed(1) +
+            'L' + x(j + 1 < pts.length && pts[j + 1][0] - pts[j][0] <= 2 * h.step ? pts[j + 1][0] : pts[j][0] + h.step).toFixed(1) + ' ' + y(pts[j][1] / 1000).toFixed(1);
+        }
+        if (c === 'p0' && pts[i][1] < 50) continue;
+        v = x(j < pts.length && pts[j][0] - pts[j - 1][0] <= 2 * h.step ? pts[j][0] : pts[j - 1][0] + h.step).toFixed(1);
+        svg('path', { d: line + 'L' + v + ' ' + y(0) + 'L' + x(pts[i][0]).toFixed(1) + ' ' + y(0) + 'Z', 'class': 'fill ' + c }, s);
+        svg('path', { d: line, 'class': 'line ' + c }, s);
+      }
+      svg('line', { y1: b.t, y2: b.t + b.h, 'class': 'cross', visibility: 'hidden' }, s);
+      if (!pts.length) svg('text', { x: b.l + iw / 2, y: b.t + b.h / 2, 'text-anchor': 'middle' }, s).textContent = 'Noch keine Werte aufgezeichnet';
+      text('h-1', num(h.kwh1, 1) + ' kWh'); text('h-3', num(h.kwh3, 1) + ' kWh');
+      el['h-gap'].style.display = gaps ? '' : 'none';
+      s.addEventListener('mousemove', function (e) { pick(e.clientX); });
+      s.addEventListener('touchstart', function (e) { pick(e.touches[0].clientX); });
+      s.addEventListener('touchmove', function (e) { pick(e.touches[0].clientX); });
+      s.addEventListener('mouseleave', function () { mark(-1); });
+      s.addEventListener('blur', function () { mark(-1); });
+      s.addEventListener('keydown', function (e) {
+        var d = e.keyCode === 37 ? -1 : e.keyCode === 39 ? 1 : 0;
+        if (!d || !pts.length) return;
+        e.preventDefault();
+        mark(cursor < 0 ? pts.length - 1 : Math.max(0, Math.min(pts.length - 1, cursor + d)));
+      });
+      function pick(cx) {
+        var t = h.from + (cx - s.getBoundingClientRect().left - b.l) / iw * (h.to - h.from) - h.step / 2, n = -1, k;
+        for (k = 0; k < pts.length; k++) if (n < 0 || Math.abs(pts[k][0] - t) < Math.abs(pts[n][0] - t)) n = k;
+        mark(n >= 0 && Math.abs(pts[n][0] - t) <= 2 * h.step ? n : -1);
+      }
+      function mark(n) {
+        var l = s.querySelector('.cross'), q = pts[n];
+        cursor = q ? n : -1;
+        l.setAttribute('visibility', q ? 'visible' : 'hidden');
+        if (q) { l.setAttribute('x1', x(q[0] + h.step / 2)); l.setAttribute('x2', x(q[0] + h.step / 2)); }
+        text('h-read', q ? clock(q[0]) + ' Uhr: ' + num(q[1] / 1000, 2) + ' kW, ' + phaseText(q) : 'Ladeleistung in kW');
+      }
+      mark(-1);
+    }
+
+    function loadHist(force) {
+      var now = new Date().getTime(), want = hours, x;
+      if (document.hidden || (opt.active && !opt.active())) return;
+      if (!force && (now - histAt < 30000 || cursor >= 0)) return;
+      histAt = now;
+      x = new XMLHttpRequest();
+      x.open('GET', opt.url + (opt.url.indexOf('?') < 0 ? '?' : '&') + 'history=' + want + '&_=' + now, true);
+      x.timeout = 10000;
+      x.onreadystatechange = function () {
+        if (x.readyState !== 4) return;
+        var d = null;
+        try { d = JSON.parse(x.responseText); } catch (e) { d = null; }
+        if (want !== hours) return; // inzwischen anderer Zeitraum gewaehlt
+        el['h-plot'].style.opacity = '';
+        if (x.status === 200 && d && d.ok && d.points) { hist = d; drawHist(); }
+        else if (!hist || hist.hours !== want) text('h-read', 'Verlauf gerade nicht abrufbar');
+      };
+      x.send();
+    }
+    function setHours(h) {
+      hours = h;
+      for (var k = 0; k < buttons.length; k++) buttons[k].setAttribute('aria-pressed', +buttons[k].getAttribute('data-hours') === h ? 'true' : 'false');
+      if (hist) el['h-plot'].style.opacity = '.5';
+      loadHist(true);
+    }
+    for (i = 0; i < buttons.length; i++) buttons[i].addEventListener('click', function () {
+      var h = +this.getAttribute('data-hours');
+      try { window.localStorage.setItem('easeelox-hours', h); } catch (e) { /* privat */ }
+      setHours(h);
+    });
+    window.addEventListener('resize', function () { if (hist && el['h-plot'].clientWidth && plotBox().w !== histW) drawHist(); });
 
     function showPlan(d) {
       var p = d.plan, target = d.mode_no === 5, big = '', line = '', small = '', due = known(p.in_min) && p.in_min <= 0;
@@ -212,10 +339,12 @@ window.EASEEDASH = (function () {
       text('note', 'Für den Home-Bildschirm: beim Hinzufügen „Als Web-App öffnen“ ausschalten. Dann öffnet sich die Seite in Safari und die LoxBerry-Anmeldung funktioniert.');
       el.note.style.display = 'block';
     }
+    function both() { poll(); loadHist(false); }
+    setHours(hours);
     poll();
-    setInterval(poll, POLL_MS);
-    document.addEventListener('visibilitychange', poll);
-    return { poll: poll };
+    setInterval(both, POLL_MS);
+    document.addEventListener('visibilitychange', both);
+    return { poll: both };
   }
   return { init: init };
 })();
